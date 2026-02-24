@@ -1,0 +1,244 @@
+// PlotsFinder API Service Layer
+// All API calls to the Express backend go through here
+
+const API_BASE = '/api';
+
+// ─── Auth Helpers ────────────────────────────────────────
+
+export const getStoredToken = (): string | null => {
+    return localStorage.getItem('plotsfinder_token');
+};
+
+export const getStoredUser = () => {
+    const user = localStorage.getItem('plotsfinder_user');
+    return user ? JSON.parse(user) : null;
+};
+
+export const storeAuth = (data: { token: string; _id: string; name: string; email: string; phone?: string }) => {
+    localStorage.setItem('plotsfinder_token', data.token);
+    localStorage.setItem('plotsfinder_user', JSON.stringify({
+        _id: data._id,
+        name: data.name,
+        email: data.email,
+        phone: data.phone,
+    }));
+};
+
+export const clearAuth = () => {
+    localStorage.removeItem('plotsfinder_token');
+    localStorage.removeItem('plotsfinder_user');
+};
+
+const authHeaders = (): HeadersInit => {
+    const token = getStoredToken();
+    return token ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } : { 'Content-Type': 'application/json' };
+};
+
+// ─── Auth API ────────────────────────────────────────────
+
+export const registerUser = async (data: {
+    name: string;
+    email: string;
+    phone: string;
+    password: string;
+}) => {
+    const res = await fetch(`${API_BASE}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Registration failed');
+    storeAuth(json);
+    return json;
+};
+
+export const loginUser = async (data: { email: string; password: string }) => {
+    const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Login failed');
+    storeAuth(json);
+    return json;
+};
+
+// ─── Properties API (Real-time scraped data) ─────────────
+
+export interface Property {
+    _id: string;
+    zpid?: string;
+    source: string;
+    title: string;
+    description?: string;
+    propertyType: string;
+    status: string;
+    address?: string;
+    city?: string;
+    state?: string;
+    zipCode?: string;
+    latitude?: number;
+    longitude?: number;
+    lotSize?: string;
+    lotSizeSqft?: number;
+    lotSizeAcres?: number;
+    livingArea?: number;
+    bedrooms?: number;
+    bathrooms?: number;
+    price?: number;
+    priceFormatted?: string;
+    pricePerSqft?: number;
+    imageUrl?: string;
+    images?: string[];
+    detailUrl?: string;
+    daysOnMarket?: number;
+    broker?: string;
+    agent?: string;
+    scrapedAt?: string;
+}
+
+export interface PropertiesResponse {
+    properties: Property[];
+    pagination: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+        hasMore: boolean;
+    };
+}
+
+export interface PropertyStats {
+    totalListings: number;
+    forSale: number;
+    citiesCovered: number;
+    averagePrice: number;
+}
+
+export const fetchProperties = async (params: {
+    city?: string;
+    state?: string;
+    propertyType?: string;
+    status?: string;
+    minPrice?: string;
+    maxPrice?: string;
+    search?: string;
+    sort?: string;
+    page?: number;
+    limit?: number;
+} = {}): Promise<PropertiesResponse> => {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') searchParams.set(key, String(value));
+    });
+
+    const res = await fetch(`${API_BASE}/properties?${searchParams.toString()}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch properties');
+    return json;
+};
+
+export const fetchFeaturedProperties = async (limit = 8): Promise<Property[]> => {
+    const res = await fetch(`${API_BASE}/properties/featured?limit=${limit}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch featured properties');
+    return json;
+};
+
+export const fetchPropertyStats = async (): Promise<PropertyStats> => {
+    const res = await fetch(`${API_BASE}/properties/stats`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch stats');
+    return json;
+};
+
+export const fetchPropertyById = async (id: string): Promise<Property> => {
+    const res = await fetch(`${API_BASE}/properties/${id}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch property');
+    return json;
+};
+
+// ─── Scrape API ──────────────────────────────────────────
+
+export const triggerScrape = async (data: {
+    location?: string;
+    maxItems?: number;
+    searchUrl?: string;
+}) => {
+    const res = await fetch(`${API_BASE}/scrape`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Scrape failed');
+    return json;
+};
+
+export const fetchScrapeStatus = async () => {
+    const res = await fetch(`${API_BASE}/scrape/status`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to check scrape status');
+    return json;
+};
+
+// ─── Plots API (Legacy) ─────────────────────────────────
+
+export const fetchPlots = async (region?: string) => {
+    const params = region ? `?region=${region}` : '';
+    const res = await fetch(`${API_BASE}/plots${params}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch plots');
+    return json;
+};
+
+// ─── Listings API (Sell page) ────────────────────────────
+
+export const createListing = async (data: {
+    title: string;
+    location: string;
+    district: string;
+    plotType: string;
+    size: string;
+    price: string;
+    description: string;
+}) => {
+    const user = getStoredUser();
+    const res = await fetch(`${API_BASE}/listings`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ ...data, userId: user?._id }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to create listing');
+    return json;
+};
+
+export const fetchListings = async () => {
+    const res = await fetch(`${API_BASE}/listings`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch listings');
+    return json;
+};
+
+// ─── Contact API ─────────────────────────────────────────
+
+export const submitContact = async (data: {
+    name: string;
+    email: string;
+    phone?: string;
+    message: string;
+    plotId?: string;
+}) => {
+    const res = await fetch(`${API_BASE}/contact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to submit inquiry');
+    return json;
+};

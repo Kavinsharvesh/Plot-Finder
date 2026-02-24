@@ -1,0 +1,118 @@
+const express = require('express');
+const Contact = require('../models/Contact');
+const { protect, admin } = require('../middleware/auth');
+const { paginate } = require('../utils/pagination');
+
+const router = express.Router();
+
+// POST /api/contact — submit an inquiry
+router.post('/', async (req, res) => {
+    try {
+        const { name, email, phone, message, plotId } = req.body;
+
+        const contact = await Contact.create({
+            name,
+            email,
+            phone,
+            message,
+            plotId,
+        });
+
+        res.status(201).json({
+            message: 'Your inquiry has been submitted successfully! We will get back to you soon.',
+            contact,
+        });
+    } catch (error) {
+        console.error('Contact error:', error);
+        if (error.name === 'ValidationError') {
+            const messages = Object.values(error.errors).map(e => e.message);
+            return res.status(400).json({ message: messages.join(', ') });
+        }
+        res.status(500).json({ message: 'Server error submitting inquiry' });
+    }
+});
+
+// GET /api/contact — list all inquiries with pagination (admin only)
+router.get('/', protect, admin, async (req, res) => {
+    try {
+        const { status, page, limit } = req.query;
+        const filter = {};
+
+        if (status) filter.status = status;
+
+        const result = await paginate(Contact, filter, { page, limit });
+        res.json(result);
+    } catch (error) {
+        console.error('Fetch contacts error:', error);
+        res.status(500).json({ message: 'Server error fetching inquiries' });
+    }
+});
+
+// GET /api/contact/:id — get single inquiry (admin only)
+router.get('/:id', protect, admin, async (req, res) => {
+    try {
+        const contact = await Contact.findById(req.params.id);
+
+        if (!contact) {
+            return res.status(404).json({ message: 'Inquiry not found' });
+        }
+
+        res.json(contact);
+    } catch (error) {
+        console.error('Fetch contact error:', error);
+        if (error.name === 'CastError') {
+            return res.status(400).json({ message: 'Invalid inquiry ID' });
+        }
+        res.status(500).json({ message: 'Server error fetching inquiry' });
+    }
+});
+
+// PUT /api/contact/:id/status — update inquiry status (admin only)
+router.put('/:id/status', protect, admin, async (req, res) => {
+    try {
+        const { status } = req.body;
+
+        if (!['new', 'read', 'responded'].includes(status)) {
+            return res.status(400).json({ message: 'Invalid status. Must be new, read, or responded' });
+        }
+
+        const contact = await Contact.findByIdAndUpdate(
+            req.params.id,
+            { status },
+            { new: true, runValidators: true }
+        );
+
+        if (!contact) {
+            return res.status(404).json({ message: 'Inquiry not found' });
+        }
+
+        res.json(contact);
+    } catch (error) {
+        console.error('Update contact status error:', error);
+        if (error.name === 'CastError') {
+            return res.status(400).json({ message: 'Invalid inquiry ID' });
+        }
+        res.status(500).json({ message: 'Server error updating inquiry status' });
+    }
+});
+
+// DELETE /api/contact/:id — delete inquiry (admin only)
+router.delete('/:id', protect, admin, async (req, res) => {
+    try {
+        const contact = await Contact.findByIdAndDelete(req.params.id);
+
+        if (!contact) {
+            return res.status(404).json({ message: 'Inquiry not found' });
+        }
+
+        res.json({ message: 'Inquiry deleted successfully' });
+    } catch (error) {
+        console.error('Delete contact error:', error);
+        if (error.name === 'CastError') {
+            return res.status(400).json({ message: 'Invalid inquiry ID' });
+        }
+        res.status(500).json({ message: 'Server error deleting inquiry' });
+    }
+});
+
+module.exports = router;

@@ -1,0 +1,92 @@
+[
+  {
+    "actorId": "apify/web-scraper",
+    "title": "Web Scraper",
+    "runs": 177123395,
+    "search": "zillow scraper"
+  },
+  {
+    "actorId": "maxcopell/zillow-detail-scraper",
+    "title": "Zillow Detail Scraper",
+    "runs": 1981391,
+    "search": "zillow scraper"
+  },
+  {
+    "actorId": "tri_angle/airbnb-scraper",
+    "title": "Airbnb Scraper",
+    "runs": 784774,
+    "search": "zillow scraper"
+  },
+  {
+    "actorId": "maxcopell/zillow-scraper",
+    "title": "Zillow Search Scraper",
+    "runs": 263891,
+    "search": "zillow scraper"
+  },
+  {
+    "actorId": "scraper-mind/instagram-email-scraper",
+    "title": "Mass Instagram Email Scraper",
+    "runs": 22249,
+    "search": "zillow scraper"
+  },
+  {
+    "actorId": "epctex/realtor-scraper",
+    "title": "Realtor.com Scraper",
+    "runs": 187946,
+    "search": "realtor.com scraper"
+  },
+  {
+    "actorId": "scraped/realtor-com-agents-by-zip-code",
+    "title": "Realtor.com Agents by Zip Code",
+    "runs": 87766,
+    "search": "realtor.com scraper"
+  },
+  {
+    "actorId": "happitap/review-to-image-generator",
+    "title": "Review to Image Generator",
+    "runs": 197,
+    "search": "realtor.com scraper"
+  },
+  {
+    "actorId": "jupri/realtor-agents",
+    "title": "Realtor Agents Scraper",
+    "runs": 465711,
+    "search": "realtor.com scraper"
+  },
+  {
+    "actorId": "coder_luffy/realtor-scraper",
+    "title": "Realtor Scraper (Property Details)",
+    "runs": 42278,
+    "search": "realtor.com scraper"
+  },
+  {
+    "actorId": "apify/web-scraper",
+    "title": "Web Scraper",
+    "runs": 177123395,
+    "search": "real estate listings"
+  },
+  {
+    "actorId": "misceres/indeed-scraper",
+    "title": "Indeed Scraper",
+    "runs": 1023381,
+    "search": "real estate listings"
+  },
+  {
+    "actorId": "epctex/traffic-generator",
+    "title": "Traffic Generator (Youtube, Web, Etsy, Behance and many more!)",
+    "runs": 150156,
+    "search": "real estate listings"
+  },
+  {
+    "actorId": "microworlds/crawler-google-places",
+    "title": "Google Maps Scraper $1.5/1k places 📍 with emails 📧",
+    "runs": 54441,
+    "search": "real estate listings"
+  },
+  {
+    "actorId": "maxcopell/zillow-detail-scraper",
+    "title": "Zillow Detail Scraper",
+    "runs": 1981391,
+    "search": "real estate listings"
+  }
+]
