@@ -33,6 +33,15 @@ function normalizeHousingItem(item) {
         }
     }
 
+    // Check area_config (often used for plots/projects)
+    if (!lotSizeSqftNum && item.area_config && Array.isArray(item.area_config) && item.area_config.length > 0) {
+        const areaInfo = item.area_config[0].area_info;
+        if (areaInfo && areaInfo.value) {
+            lotSizeSqftNum = parseFloat(areaInfo.value);
+            if (!lotSizeStr) lotSizeStr = `${areaInfo.display_area || areaInfo.value} ${areaInfo.unit || 'sqft'}`;
+        }
+    }
+
     // Determine property type
     let propertyType = 'residential'; // default for Housing API projects
     const subtitle = (item.subtitle || '').toLowerCase();
