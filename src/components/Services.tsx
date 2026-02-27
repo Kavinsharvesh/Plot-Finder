@@ -1,10 +1,11 @@
 import { useState, useRef } from "react";
-import { motion, useInView } from "framer-motion";
-import { 
-  Wallet, BarChart3, Scale, Building2, 
+import { motion, useInView, AnimatePresence } from "framer-motion";
+import {
+  Wallet, BarChart3, Scale, Building2,
   Camera, TrendingUp, Users, FileText,
   Target, Handshake, Award, LineChart,
-  HardHat, MapPin, Shield, Megaphone
+  HardHat, MapPin, Shield, Megaphone,
+  Sparkles
 } from "lucide-react";
 
 const servicesByTab = {
@@ -108,20 +109,29 @@ const Services = () => {
   const currentServices = servicesByTab[tabs[activeTab] as keyof typeof servicesByTab];
 
   return (
-    <section id="services" className="py-20 bg-slate-50">
-      <div className="container-custom">
+    <section id="services" className="py-20 md:py-28 bg-slate-50 relative overflow-hidden">
+      {/* Decorative */}
+      <div className="absolute top-0 right-0 w-[500px] h-[500px] rounded-full bg-accent/3 blur-3xl" />
+      <div className="absolute bottom-0 left-0 w-96 h-96 rounded-full bg-primary/3 blur-3xl" />
+
+      <div className="container-custom relative">
         {/* Header */}
         <motion.div
           ref={ref}
           initial={{ opacity: 0, y: 30 }}
           animate={isInView ? { opacity: 1, y: 0 } : {}}
           transition={{ duration: 0.6 }}
-          className="text-center mb-12"
+          className="text-center mb-14"
         >
+          <div className="tag-gold mb-4 mx-auto w-fit">
+            <Sparkles className="w-3.5 h-3.5" />
+            Our Services
+          </div>
           <h2 className="section-title mb-4">Everything You Need at One Place</h2>
           <p className="section-subtitle mx-auto">
             From plot discovery to financing, we provide comprehensive solutions for all your land investment needs
           </p>
+          <div className="section-divider mt-6" />
         </motion.div>
 
         {/* Tabs */}
@@ -129,41 +139,56 @@ const Services = () => {
           initial={{ opacity: 0, y: 20 }}
           animate={isInView ? { opacity: 1, y: 0 } : {}}
           transition={{ duration: 0.5, delay: 0.2 }}
-          className="flex flex-wrap justify-center gap-3 mb-12"
+          className="flex flex-wrap justify-center gap-2 mb-14"
         >
           {tabs.map((tab, index) => (
             <button
               key={tab}
               onClick={() => setActiveTab(index)}
-              className={`px-6 py-3 rounded-xl font-semibold transition-all duration-300 ${
-                activeTab === index
-                  ? "bg-primary text-primary-foreground shadow-lg"
-                  : "bg-white text-foreground hover:bg-slate-100"
-              }`}
+              className={`relative px-6 py-3 rounded-xl font-semibold text-sm transition-all duration-300 ${activeTab === index
+                  ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
+                  : "bg-white text-foreground hover:bg-white hover:shadow-md border border-transparent hover:border-slate-200"
+                }`}
             >
               {tab}
+              {activeTab === index && (
+                <motion.div
+                  layoutId="activeServiceTab"
+                  className="absolute inset-0 bg-primary rounded-xl -z-10"
+                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                />
+              )}
             </button>
           ))}
         </motion.div>
 
         {/* Services Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {currentServices.map((service, index) => (
-            <motion.div
-              key={`${activeTab}-${service.title}`}
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: index * 0.1 }}
-              className="service-card group"
-            >
-              <div className="feature-icon mx-auto group-hover:scale-110 transition-transform duration-300">
-                <service.icon className="w-8 h-8 text-primary" />
-              </div>
-              <h3 className="font-bold text-xl mb-3">{service.title}</h3>
-              <p className="text-muted-foreground">{service.description}</p>
-            </motion.div>
-          ))}
-        </div>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            transition={{ duration: 0.3 }}
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
+          >
+            {currentServices.map((service, index) => (
+              <motion.div
+                key={`${activeTab}-${service.title}`}
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, delay: index * 0.08 }}
+                className="service-card group bg-white"
+              >
+                <div className="feature-icon mx-auto group-hover:scale-110 group-hover:shadow-gold transition-all duration-500">
+                  <service.icon className="w-7 h-7 text-primary" />
+                </div>
+                <h3 className="font-bold text-lg mb-3 group-hover:text-accent transition-colors duration-300">{service.title}</h3>
+                <p className="text-muted-foreground text-sm leading-relaxed">{service.description}</p>
+              </motion.div>
+            ))}
+          </motion.div>
+        </AnimatePresence>
       </div>
     </section>
   );

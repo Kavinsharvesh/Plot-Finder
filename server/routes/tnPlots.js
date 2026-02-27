@@ -66,10 +66,6 @@ router.get("/", async (req, res) => {
             return res.json(cached);
         }
 
-        if (!process.env.SCRAPINGBEE_API_KEY) {
-            return res.status(500).json({ error: "Missing ScrapingBee config" });
-        }
-
         const scraped = await scrapePlots(city);
 
         if (scraped.length > 0) {

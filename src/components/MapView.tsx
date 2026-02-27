@@ -135,7 +135,36 @@ const MapView = ({ initialCity }: MapViewProps) => {
       setApiError(null);
       try {
         const res = await fetch(`/api/tn-plots?city=${input}`);
-        const data = await res.json();
+
+        if (!res.ok) {
+          let errorMsg = `Server error (${res.status})`;
+          try {
+            const errData = await res.json();
+            if (errData.error) errorMsg = errData.error;
+          } catch {
+            // Response body wasn't valid JSON
+          }
+          console.error("API Error:", errorMsg);
+          setApiError(errorMsg);
+          setApiPlots([]);
+          return;
+        }
+
+        const text = await res.text();
+        if (!text) {
+          setApiError("Empty response from server");
+          setApiPlots([]);
+          return;
+        }
+
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch {
+          setApiError("Invalid response from server");
+          setApiPlots([]);
+          return;
+        }
 
         if (data.error) {
           console.error("API Error:", data.error);

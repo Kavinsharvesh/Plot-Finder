@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Search, MapPin, Mic, Target, ChevronDown, Loader2, MicOff } from "lucide-react";
+import { Search, MapPin, Mic, Target, ChevronDown, Loader2, MicOff, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -58,16 +58,16 @@ const Hero = () => {
             `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=10`
           );
           const data = await response.json();
-          
+
           // Extract city/town/village name
-          const locationName = 
-            data.address?.city || 
-            data.address?.town || 
-            data.address?.village || 
+          const locationName =
+            data.address?.city ||
+            data.address?.town ||
+            data.address?.village ||
             data.address?.county ||
             data.address?.state_district ||
             "Unknown Location";
-          
+
           setSearchQuery(locationName);
           toast.success(`Location found: ${locationName}`);
         } catch (error) {
@@ -99,7 +99,7 @@ const Hero = () => {
   // Speech Recognition handler
   const handleVoiceSearch = () => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    
+
     if (!SpeechRecognition) {
       toast.error("Speech recognition is not supported by your browser");
       return;
@@ -213,29 +213,55 @@ const Hero = () => {
   ];
 
   return (
-    <section className="relative min-h-[85vh] flex items-center pt-20">
+    <section className="relative min-h-[90vh] flex items-center pt-20 overflow-hidden">
       {/* Background Image with Overlay */}
       <div className="absolute inset-0 z-0">
-        <img
+        <motion.img
+          initial={{ scale: 1.1 }}
+          animate={{ scale: 1 }}
+          transition={{ duration: 10, ease: "easeOut" }}
           src={heroBg}
           alt="Premium Plots in Tamil Nadu"
           className="w-full h-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-primary/90 via-primary/75 to-primary/60" />
+        {/* Multi-layer gradient overlay for depth */}
+        <div className="absolute inset-0 bg-gradient-to-r from-primary/95 via-primary/80 to-primary/60" />
+        <div className="absolute inset-0 bg-gradient-to-t from-primary/50 via-transparent to-primary/30" />
       </div>
+
+      {/* Decorative Grid Pattern */}
+      <div
+        className="absolute inset-0 z-[1] opacity-[0.03]"
+        style={{
+          backgroundImage: `linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)`,
+          backgroundSize: "60px 60px",
+        }}
+      />
+
+      {/* Floating Decorative Elements */}
+      <motion.div
+        animate={{ y: [0, -20, 0], rotate: [0, 5, 0] }}
+        transition={{ repeat: Infinity, duration: 6, ease: "easeInOut" }}
+        className="absolute top-32 right-10 w-32 h-32 rounded-full bg-accent/5 blur-2xl hidden lg:block"
+      />
+      <motion.div
+        animate={{ y: [0, 15, 0], rotate: [0, -3, 0] }}
+        transition={{ repeat: Infinity, duration: 8, ease: "easeInOut", delay: 1 }}
+        className="absolute bottom-40 right-1/4 w-48 h-48 rounded-full bg-accent/10 blur-3xl hidden lg:block"
+      />
 
       {/* Content */}
       <div className="container-custom relative z-10">
         <div className="max-w-3xl">
           {/* Badge */}
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0, y: 20, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.5 }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 text-white/90 text-sm mb-6"
+            className="floating-badge mb-8"
           >
-            <MapPin className="w-4 h-4 text-accent" />
-            Tamil Nadu's Premier Plot Marketplace
+            <Sparkles className="w-4 h-4 text-accent" />
+            <span>Tamil Nadu's Premier Plot Marketplace</span>
           </motion.div>
 
           {/* Headline */}
@@ -243,7 +269,7 @@ const Hero = () => {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-white mb-6 leading-tight"
+            className="text-4xl md:text-5xl lg:text-7xl font-extrabold text-white mb-6 leading-[1.1] tracking-tight"
           >
             Plot & Land Made{" "}
             <span className="text-gradient">Real Easy</span>
@@ -254,7 +280,7 @@ const Hero = () => {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.2 }}
-            className="text-xl text-white/90 mb-10"
+            className="text-lg md:text-xl text-white/80 mb-12 max-w-xl leading-relaxed"
           >
             We've got you covered! From finding the perfect plot to{" "}
             <span className="text-accent font-semibold">Financing</span>
@@ -267,8 +293,8 @@ const Hero = () => {
             transition={{ duration: 0.6, delay: 0.3 }}
             className="mb-0"
           >
-            <div className="inline-flex items-center gap-2 px-5 py-3 rounded-t-xl bg-white/20 backdrop-blur-sm border border-white/20 border-b-0 text-white font-medium">
-              <MapPin className="w-4 h-4" />
+            <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-t-xl bg-white/15 backdrop-blur-md border border-white/20 border-b-0 text-white font-medium text-sm">
+              <MapPin className="w-4 h-4 text-accent" />
               Plot & Land
             </div>
           </motion.div>
@@ -278,12 +304,12 @@ const Hero = () => {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.4 }}
-            className="search-container-glass"
+            className="search-container-glass rounded-tl-none"
           >
             <div className="flex flex-col md:flex-row gap-3">
               {/* District Select */}
               <Select value={selectedCity} onValueChange={setSelectedCity}>
-                <SelectTrigger className="w-full md:w-48 bg-slate-50 border-0 focus:ring-2 focus:ring-accent">
+                <SelectTrigger className="w-full md:w-48 bg-slate-50/80 border-0 focus:ring-2 focus:ring-accent rounded-lg">
                   <SelectValue placeholder="Select District" />
                 </SelectTrigger>
                 <SelectContent className="max-h-64">
@@ -296,7 +322,7 @@ const Hero = () => {
               </Select>
 
               {/* Search Input */}
-              <div className="flex-1 flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-4">
+              <div className="flex-1 flex items-center gap-2 bg-white border border-slate-200/80 rounded-lg px-4 transition-all duration-300 focus-within:border-accent/50 focus-within:shadow-[0_0_0_3px_hsl(43_96%_56%/0.1)]">
                 <Search className="w-5 h-5 text-muted-foreground" />
                 <Input
                   type="text"
@@ -307,54 +333,53 @@ const Hero = () => {
                   className="border-0 focus-visible:ring-0 px-0"
                 />
                 <div className="flex items-center gap-1">
-                  <button 
+                  <button
                     onClick={handleGetLocation}
                     disabled={isLocating}
-                    className={`p-2 rounded-full transition-colors ${
-                      isLocating 
-                        ? "bg-accent/20 cursor-wait" 
-                        : "bg-slate-100 hover:bg-slate-200"
-                    }`}
+                    className={`p-2 rounded-full transition-all duration-300 ${isLocating
+                        ? "bg-accent/20 cursor-wait"
+                        : "bg-slate-100 hover:bg-accent/10 hover:text-accent"
+                      }`}
                     title="Get current location"
                   >
                     {isLocating ? (
                       <Loader2 className="w-4 h-4 text-accent animate-spin" />
                     ) : (
-                      <Target className="w-4 h-4 text-slate-600" />
+                      <Target className="w-4 h-4 text-slate-500" />
                     )}
                   </button>
-                  <button 
+                  <button
                     onClick={handleVoiceSearch}
-                    className={`p-2 rounded-full transition-colors ${
-                      isListening 
-                        ? "bg-red-100 hover:bg-red-200" 
-                        : "bg-slate-100 hover:bg-slate-200"
-                    }`}
+                    className={`p-2 rounded-full transition-all duration-300 ${isListening
+                        ? "bg-red-100 hover:bg-red-200 animate-pulse"
+                        : "bg-slate-100 hover:bg-accent/10 hover:text-accent"
+                      }`}
                     title={isListening ? "Stop listening" : "Voice search"}
                   >
                     {isListening ? (
-                      <MicOff className="w-4 h-4 text-red-500 animate-pulse" />
+                      <MicOff className="w-4 h-4 text-red-500" />
                     ) : (
-                      <Mic className="w-4 h-4 text-slate-600" />
+                      <Mic className="w-4 h-4 text-slate-500" />
                     )}
                   </button>
                 </div>
               </div>
 
               {/* Search Button */}
-              <Button onClick={handleSearch} className="btn-gold whitespace-nowrap">
+              <Button onClick={handleSearch} className="btn-gold whitespace-nowrap rounded-lg">
+                <Search className="w-4 h-4 mr-2" />
                 Search
               </Button>
             </div>
 
             {/* Filters */}
-            <div className="flex flex-wrap gap-3 mt-4">
+            <div className="flex flex-wrap gap-2 mt-4">
               {/* Budget Filter */}
               <Popover>
                 <PopoverTrigger asChild>
-                  <button className="flex items-center gap-1 px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors">
+                  <button className="flex items-center gap-1.5 px-4 py-2 bg-slate-50/80 border border-slate-200/80 rounded-lg text-sm font-medium text-slate-600 hover:bg-accent/5 hover:border-accent/30 hover:text-accent transition-all duration-300">
                     Budget {budgetRange[0] !== 10 || budgetRange[1] !== 100 ? `₹${budgetRange[0]}L - ₹${budgetRange[1]}L` : ""}
-                    <ChevronDown className="w-4 h-4" />
+                    <ChevronDown className="w-3.5 h-3.5" />
                   </button>
                 </PopoverTrigger>
                 <PopoverContent className="w-80 p-4" align="start">
@@ -373,9 +398,9 @@ const Hero = () => {
                       <span>₹{budgetRange[1]} Lakhs</span>
                     </div>
                     <div className="flex gap-2 pt-2">
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
+                      <Button
+                        variant="outline"
+                        size="sm"
                         className="flex-1"
                         onClick={() => setBudgetRange([10, 100])}
                       >
@@ -392,9 +417,9 @@ const Hero = () => {
               {/* Plot Size Filter */}
               <Popover>
                 <PopoverTrigger asChild>
-                  <button className="flex items-center gap-1 px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors">
+                  <button className="flex items-center gap-1.5 px-4 py-2 bg-slate-50/80 border border-slate-200/80 rounded-lg text-sm font-medium text-slate-600 hover:bg-accent/5 hover:border-accent/30 hover:text-accent transition-all duration-300">
                     Plot Size {plotSize ? plotSizeOptions.find(o => o.value === plotSize)?.label : ""}
-                    <ChevronDown className="w-4 h-4" />
+                    <ChevronDown className="w-3.5 h-3.5" />
                   </button>
                 </PopoverTrigger>
                 <PopoverContent className="w-64 p-4" align="start" side="bottom">
@@ -411,9 +436,9 @@ const Hero = () => {
                       ))}
                     </RadioGroup>
                     <div className="flex gap-2 pt-2">
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
+                      <Button
+                        variant="outline"
+                        size="sm"
                         className="flex-1"
                         onClick={() => setPlotSize("")}
                       >
@@ -430,9 +455,9 @@ const Hero = () => {
               {/* Plot Type Filter */}
               <Popover>
                 <PopoverTrigger asChild>
-                  <button className="flex items-center gap-1 px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors">
+                  <button className="flex items-center gap-1.5 px-4 py-2 bg-slate-50/80 border border-slate-200/80 rounded-lg text-sm font-medium text-slate-600 hover:bg-accent/5 hover:border-accent/30 hover:text-accent transition-all duration-300">
                     Plot Type {plotType ? plotTypeOptions.find(o => o.value === plotType)?.label : ""}
-                    <ChevronDown className="w-4 h-4" />
+                    <ChevronDown className="w-3.5 h-3.5" />
                   </button>
                 </PopoverTrigger>
                 <PopoverContent className="w-56 p-4" align="start">
@@ -449,9 +474,9 @@ const Hero = () => {
                       ))}
                     </RadioGroup>
                     <div className="flex gap-2 pt-2">
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
+                      <Button
+                        variant="outline"
+                        size="sm"
                         className="flex-1"
                         onClick={() => setPlotType("")}
                       >
@@ -466,6 +491,25 @@ const Hero = () => {
               </Popover>
             </div>
           </motion.div>
+
+          {/* Quick Stats Row */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.8, duration: 0.5 }}
+            className="flex flex-wrap gap-6 mt-8"
+          >
+            {[
+              { value: "10K+", label: "Properties" },
+              { value: "38", label: "Districts" },
+              { value: "98%", label: "Satisfaction" },
+            ].map((item, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <span className="text-xl font-bold text-accent">{item.value}</span>
+                <span className="text-white/50 text-sm">{item.label}</span>
+              </div>
+            ))}
+          </motion.div>
         </div>
       </div>
 
@@ -473,15 +517,15 @@ const Hero = () => {
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ delay: 1 }}
+        transition={{ delay: 1.2 }}
         className="absolute bottom-8 left-1/2 -translate-x-1/2"
       >
         <motion.div
           animate={{ y: [0, 10, 0] }}
           transition={{ repeat: Infinity, duration: 1.5 }}
-          className="w-6 h-10 rounded-full border-2 border-white/30 flex justify-center pt-2"
+          className="w-6 h-10 rounded-full border-2 border-white/20 flex justify-center pt-2"
         >
-          <div className="w-1.5 h-3 bg-white/50 rounded-full" />
+          <div className="w-1.5 h-3 bg-accent/60 rounded-full" />
         </motion.div>
       </motion.div>
     </section>
