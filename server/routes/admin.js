@@ -3,6 +3,7 @@ const User = require('../models/User');
 const Listing = require('../models/Listing');
 const Contact = require('../models/Contact');
 const Plot = require('../models/Plot');
+const Property = require('../models/Property');
 const { protect, admin } = require('../middleware/auth');
 const { paginate } = require('../utils/pagination');
 
@@ -22,6 +23,10 @@ router.get('/stats', async (req, res) => {
             pendingListings,
             unreadContacts,
             approvedListings,
+            rejectedListings,
+            totalProperties,
+            recentUsers,
+            recentListings,
         ] = await Promise.all([
             User.countDocuments(),
             Plot.countDocuments(),
@@ -30,19 +35,29 @@ router.get('/stats', async (req, res) => {
             Listing.countDocuments({ status: 'pending' }),
             Contact.countDocuments({ status: 'new' }),
             Listing.countDocuments({ status: 'approved' }),
+            Listing.countDocuments({ status: 'rejected' }),
+            Property.countDocuments(),
+            User.countDocuments({ createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }),
+            Listing.countDocuments({ createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }),
         ]);
 
         res.json({
             users: {
                 total: totalUsers,
+                recent: recentUsers,
             },
             plots: {
                 total: totalPlots,
+            },
+            properties: {
+                total: totalProperties,
             },
             listings: {
                 total: totalListings,
                 pending: pendingListings,
                 approved: approvedListings,
+                rejected: rejectedListings,
+                recent: recentListings,
             },
             contacts: {
                 total: totalContacts,
@@ -58,15 +73,21 @@ router.get('/stats', async (req, res) => {
 // GET /api/admin/users — list all users with pagination
 router.get('/users', async (req, res) => {
     try {
-        const { page, limit, role } = req.query;
+        const { page = 1, limit = 20, role, search } = req.query;
         const filter = {};
 
         if (role) filter.role = role;
+        if (search) {
+            filter.$or = [
+                { name: { $regex: search, $options: 'i' } },
+                { email: { $regex: search, $options: 'i' } },
+            ];
+        }
 
         const result = await paginate(User, filter, {
             page,
             limit,
-            select: '-password', // Exclude password from results
+            select: '-password',
         });
 
         res.json(result);
@@ -79,11 +100,14 @@ router.get('/users', async (req, res) => {
 // PUT /api/admin/users/:id — update user (role, status)
 router.put('/users/:id', async (req, res) => {
     try {
-        const { role } = req.body;
+        const { role, isActive } = req.body;
         const updateData = {};
 
         if (role && ['user', 'admin'].includes(role)) {
             updateData.role = role;
+        }
+        if (typeof isActive === 'boolean') {
+            updateData.isActive = isActive;
         }
 
         if (Object.keys(updateData).length === 0) {
@@ -114,6 +138,34 @@ router.put('/users/:id', async (req, res) => {
     }
 });
 
+// GET /api/admin/listings — list all listings with filters
+router.get('/listings', async (req, res) => {
+    try {
+        const { page = 1, limit = 20, status, search } = req.query;
+        const filter = {};
+
+        if (status) filter.status = status;
+        if (search) {
+            filter.$or = [
+                { title: { $regex: search, $options: 'i' } },
+                { locality: { $regex: search, $options: 'i' } },
+                { district: { $regex: search, $options: 'i' } },
+            ];
+        }
+
+        const result = await paginate(Listing, filter, {
+            page,
+            limit,
+            populate: { path: 'userId', select: 'name email phone' },
+        });
+
+        res.json(result);
+    } catch (error) {
+        console.error('Fetch admin listings error:', error);
+        res.status(500).json({ message: 'Server error fetching listings' });
+    }
+});
+
 // GET /api/admin/listings/pending — get pending listings
 router.get('/listings/pending', async (req, res) => {
     try {
@@ -129,6 +181,48 @@ router.get('/listings/pending', async (req, res) => {
     } catch (error) {
         console.error('Fetch pending listings error:', error);
         res.status(500).json({ message: 'Server error fetching pending listings' });
+    }
+});
+
+// PUT /api/admin/listings/:id/status — quick approve/reject
+router.put('/listings/:id/status', async (req, res) => {
+    try {
+        const { status } = req.body;
+
+        if (!['pending', 'approved', 'rejected'].includes(status)) {
+            return res.status(400).json({ message: 'Invalid status' });
+        }
+
+        const listing = await Listing.findByIdAndUpdate(
+            req.params.id,
+            { status },
+            { new: true }
+        ).populate('userId', 'name email phone');
+
+        if (!listing) {
+            return res.status(404).json({ message: 'Listing not found' });
+        }
+
+        res.json(listing);
+    } catch (error) {
+        console.error('Update listing status error:', error);
+        res.status(500).json({ message: 'Server error updating listing status' });
+    }
+});
+
+// GET /api/admin/contacts — get all contacts
+router.get('/contacts', async (req, res) => {
+    try {
+        const { page = 1, limit = 20, status } = req.query;
+        const filter = {};
+
+        if (status) filter.status = status;
+
+        const result = await paginate(Contact, filter, { page, limit });
+        res.json(result);
+    } catch (error) {
+        console.error('Fetch contacts error:', error);
+        res.status(500).json({ message: 'Server error fetching contacts' });
     }
 });
 
@@ -150,4 +244,3 @@ router.get('/contacts/unread', async (req, res) => {
 });
 
 module.exports = router;
-

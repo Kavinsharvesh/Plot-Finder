@@ -29,6 +29,7 @@ router.post('/register', async (req, res) => {
             name: user.name,
             email: user.email,
             phone: user.phone,
+            role: user.role,
             token: generateToken(user._id),
         });
     } catch (error) {
@@ -52,17 +53,27 @@ router.post('/login', async (req, res) => {
             return res.status(401).json({ message: 'Invalid email or password' });
         }
 
+        if (!user.isActive) {
+            return res.status(403).json({ message: 'Account has been deactivated. Contact support.' });
+        }
+
         // Check password
         const isMatch = await user.comparePassword(password);
         if (!isMatch) {
             return res.status(401).json({ message: 'Invalid email or password' });
         }
 
+        // Update last login
+        user.lastLoginAt = new Date();
+        await user.save();
+
         res.json({
             _id: user._id,
             name: user.name,
             email: user.email,
             phone: user.phone,
+            role: user.role,
+            avatar: user.avatar,
             token: generateToken(user._id),
         });
     } catch (error) {
@@ -85,7 +96,7 @@ router.get('/me', protect, async (req, res) => {
 // PUT /api/auth/me - Update user profile
 router.put('/me', protect, async (req, res) => {
     try {
-        const { name, email, phone } = req.body;
+        const { name, email, phone, avatar } = req.body;
         const user = await User.findById(req.user._id);
 
         if (!user) {
@@ -103,6 +114,7 @@ router.put('/me', protect, async (req, res) => {
 
         if (name) user.name = name;
         if (phone !== undefined) user.phone = phone;
+        if (avatar !== undefined) user.avatar = avatar;
 
         await user.save();
 
@@ -112,6 +124,7 @@ router.put('/me', protect, async (req, res) => {
             email: user.email,
             phone: user.phone,
             role: user.role,
+            avatar: user.avatar,
         });
     } catch (error) {
         console.error('Update profile error:', error);
@@ -156,6 +169,42 @@ router.put('/me/password', protect, async (req, res) => {
     } catch (error) {
         console.error('Change password error:', error);
         res.status(500).json({ message: 'Server error changing password' });
+    }
+});
+
+// POST /api/auth/favorites/:listingId - Toggle favorite
+router.post('/favorites/:listingId', protect, async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id);
+        const listingId = req.params.listingId;
+
+        const index = user.favorites.indexOf(listingId);
+        if (index > -1) {
+            user.favorites.splice(index, 1);
+            await user.save();
+            res.json({ message: 'Removed from favorites', favorites: user.favorites });
+        } else {
+            user.favorites.push(listingId);
+            await user.save();
+            res.json({ message: 'Added to favorites', favorites: user.favorites });
+        }
+    } catch (error) {
+        console.error('Toggle favorite error:', error);
+        res.status(500).json({ message: 'Server error updating favorites' });
+    }
+});
+
+// GET /api/auth/favorites - Get user's favorite listings
+router.get('/favorites', protect, async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id).populate({
+            path: 'favorites',
+            populate: { path: 'userId', select: 'name email phone' },
+        });
+        res.json(user.favorites || []);
+    } catch (error) {
+        console.error('Get favorites error:', error);
+        res.status(500).json({ message: 'Server error fetching favorites' });
     }
 });
 

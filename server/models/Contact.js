@@ -32,4 +32,9 @@ const contactSchema = new mongoose.Schema({
     timestamps: true,
 });
 
+// Indexes
+contactSchema.index({ status: 1 });
+contactSchema.index({ createdAt: -1 });
+contactSchema.index({ plotId: 1 });
+
 module.exports = mongoose.model('Contact', contactSchema);

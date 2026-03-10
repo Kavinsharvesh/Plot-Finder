@@ -13,6 +13,8 @@ import LoginPage from "./pages/LoginPage";
 import AdvertisePage from "./pages/AdvertisePage";
 import NotFound from "./pages/NotFound";
 import PlotDetailsPage from "./pages/PlotDetailsPage";
+import DashboardPage from "./pages/DashboardPage";
+import AdminDashboardPage from "./pages/AdminDashboardPage";
 
 const queryClient = new QueryClient();
 
@@ -32,6 +34,8 @@ const App = () => (
           <Route path="/plots/:plotId" element={<PlotDetailsPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/advertise" element={<AdvertisePage />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/admin" element={<AdminDashboardPage />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

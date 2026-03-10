@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X, MapPin, ChevronRight, ChevronDown } from "lucide-react";
+import { Menu, X, MapPin, ChevronRight, ChevronDown, LayoutDashboard, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { clearAuth, getStoredUser } from "@/lib/api";
+import { clearAuth, getStoredUser, isAdmin } from "@/lib/api";
 import {
   Select,
   SelectContent,
@@ -55,32 +55,31 @@ const Header = () => {
       initial={{ y: -100 }}
       animate={{ y: 0 }}
       transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-        isScrolled
+      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${isScrolled
           ? "bg-primary/98 backdrop-blur-xl shadow-2xl border-b border-white/5"
           : "bg-primary/90 backdrop-blur-md border-b border-white/10"
-      }`}
+        }`}
     >
       <div className="container-custom">
         <div className="flex items-center justify-between h-16 md:h-20">
           {/* Logo */}
           <div className="flex items-center gap-4">
             <Link to="/" className="flex items-center gap-3 group">
-            <motion.div
-              whileHover={{ rotate: [0, -10, 10, 0], scale: 1.05 }}
-              transition={{ duration: 0.5 }}
-              className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center shadow-gold"
-            >
-              <MapPin className="w-5 h-5 text-primary" />
-            </motion.div>
-            <div className="flex flex-col">
-              <span className="text-xl font-bold text-white group-hover:text-accent transition-colors duration-300">
-                PlotsFinder
-              </span>
-              <span className="text-[10px] text-white/40 font-medium tracking-widest uppercase -mt-0.5 hidden sm:block">
-                Premium Land Marketplace
-              </span>
-            </div>
+              <motion.div
+                whileHover={{ rotate: [0, -10, 10, 0], scale: 1.05 }}
+                transition={{ duration: 0.5 }}
+                className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center shadow-gold"
+              >
+                <MapPin className="w-5 h-5 text-primary" />
+              </motion.div>
+              <div className="flex flex-col">
+                <span className="text-xl font-bold text-white group-hover:text-accent transition-colors duration-300">
+                  PlotsFinder
+                </span>
+                <span className="text-[10px] text-white/40 font-medium tracking-widest uppercase -mt-0.5 hidden sm:block">
+                  Premium Land Marketplace
+                </span>
+              </div>
             </Link>
             <div className="hidden lg:block w-40">
               <Select defaultValue="coimbatore">
@@ -108,11 +107,10 @@ const Header = () => {
               >
                 <Link
                   to={item.href}
-                  className={`relative px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${
-                    isActive(item.href)
+                  className={`relative px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${isActive(item.href)
                       ? "text-accent bg-accent/10"
                       : "text-white/80 hover:text-white hover:bg-white/5"
-                  }`}
+                    }`}
                 >
                   {item.label}
                   {isActive(item.href) && (
@@ -148,9 +146,11 @@ const Header = () => {
             </Link>
             {userName ? (
               <>
-                <div className="px-3 py-2 text-xs rounded-lg bg-white/10 text-white/90">
-                  Hello, {userName}
-                </div>
+                <Link to="/dashboard">
+                  <Button variant="ghost" className="text-white/80 hover:text-white hover:bg-white/10 font-medium text-sm">
+                    <LayoutDashboard className="w-4 h-4 mr-1" /> Dashboard
+                  </Button>
+                </Link>
                 <Button
                   onClick={handleLogout}
                   className="bg-accent text-primary hover:bg-accent/90 font-semibold text-sm shadow-gold"
@@ -199,11 +199,10 @@ const Header = () => {
                 >
                   <Link
                     to={item.href}
-                    className={`flex items-center justify-between py-3 px-4 rounded-xl font-medium transition-all duration-300 ${
-                      isActive(item.href)
+                    className={`flex items-center justify-between py-3 px-4 rounded-xl font-medium transition-all duration-300 ${isActive(item.href)
                         ? "bg-accent/10 text-accent"
                         : "text-white/80 hover:text-white hover:bg-white/5"
-                    }`}
+                      }`}
                     onClick={() => setIsMenuOpen(false)}
                   >
                     {item.label}
@@ -223,15 +222,22 @@ const Header = () => {
                   </Button>
                 </Link>
                 {userName ? (
-                  <Button
-                    className="w-full bg-accent text-primary font-semibold hover:bg-accent/90 shadow-gold"
-                    onClick={() => {
-                      handleLogout();
-                      setIsMenuOpen(false);
-                    }}
-                  >
-                    Logout
-                  </Button>
+                  <>
+                    <Link to="/dashboard" onClick={() => setIsMenuOpen(false)}>
+                      <Button className="w-full bg-white/10 text-white border border-white/20 hover:bg-white/20 font-medium">
+                        <LayoutDashboard className="w-4 h-4 mr-2" /> My Dashboard
+                      </Button>
+                    </Link>
+                    <Button
+                      className="w-full bg-accent text-primary font-semibold hover:bg-accent/90 shadow-gold"
+                      onClick={() => {
+                        handleLogout();
+                        setIsMenuOpen(false);
+                      }}
+                    >
+                      Logout
+                    </Button>
+                  </>
                 ) : (
                   <Link to="/login" onClick={() => setIsMenuOpen(false)}>
                     <Button className="w-full bg-accent text-primary font-semibold hover:bg-accent/90 shadow-gold">
