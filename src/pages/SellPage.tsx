@@ -103,6 +103,8 @@ const SellPage = () => {
   const [isLoadingListings, setIsLoadingListings] = useState(false);
   const [myListings, setMyListings] = useState<ListingItem[]>([]);
   const [formData, setFormData] = useState<FormState>(buildInitialForm());
+  const [plotPhotos, setPlotPhotos] = useState<File[]>([]);
+  const [approvalDocument, setApprovalDocument] = useState<File | null>(null);
 
   const requiredMissing = useMemo(() => {
     const requiredKeys: Array<keyof FormState> = [
@@ -156,6 +158,16 @@ const SellPage = () => {
 
     if (requiredMissing) {
       toast({ title: "Missing Required Fields", description: "Please complete all required fields.", variant: "destructive" });
+      return;
+    }
+
+    if (plotPhotos.length === 0) {
+      toast({ title: "Photos Required", description: "Upload at least one plot photo.", variant: "destructive" });
+      return;
+    }
+
+    if (!approvalDocument) {
+      toast({ title: "Approval PDF Required", description: "Upload an approved layout PDF.", variant: "destructive" });
       return;
     }
 
@@ -213,9 +225,14 @@ const SellPage = () => {
         sellerEmail: formData.sellerEmail.trim(),
       };
 
-      const result = await createListing(payload);
+      const result = await createListing(payload, {
+        photos: plotPhotos,
+        approvalDocument,
+      });
       toast({ title: "Listing Submitted", description: result.message });
       setFormData(buildInitialForm());
+      setPlotPhotos([]);
+      setApprovalDocument(null);
       await loadMyListings();
     } catch (error: any) {
       toast({ title: "Submission Failed", description: error.message, variant: "destructive" });
@@ -345,6 +362,34 @@ const SellPage = () => {
                           onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
                           disabled={isLoading}
                         />
+                        <div className="md:col-span-2">
+                          <label className="block text-sm font-medium mb-2">Plot Photos *</label>
+                          <Input
+                            type="file"
+                            accept="image/png,image/jpeg,image/jpg,image/webp"
+                            multiple
+                            onChange={(e) => {
+                              const nextFiles = Array.from(e.target.files || []);
+                              setPlotPhotos(nextFiles);
+                            }}
+                            disabled={isLoading}
+                          />
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Upload clear site images. JPG, PNG, or WEBP. Up to 10 photos.
+                          </p>
+                        </div>
+                        <div className="md:col-span-2">
+                          <label className="block text-sm font-medium mb-2">Approved Layout PDF *</label>
+                          <Input
+                            type="file"
+                            accept="application/pdf"
+                            onChange={(e) => setApprovalDocument(e.target.files?.[0] || null)}
+                            disabled={isLoading}
+                          />
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Upload the government/authority approved layout document as PDF.
+                          </p>
+                        </div>
                         <Select
                           value={formData.plotType}
                           onValueChange={(value) => setFormData({ ...formData, plotType: value })}

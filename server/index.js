@@ -2,10 +2,13 @@ const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
 const http = require('http');
+const path = require('path');
+const fs = require('fs');
 const { Server } = require('socket.io');
 const cron = require('node-cron');
 const connectDB = require('./config/db');
 const TNPlot = require('./models/TNPlot');
+const ensureAdminUser = require('./utils/ensureAdminUser');
 
 // Load env variables
 dotenv.config();
@@ -18,6 +21,7 @@ const contactRoutes = require('./routes/contact');
 const propertyRoutes = require('./routes/properties');
 const scrapeRoutes = require('./routes/scrape');
 const tnPlotRoutes = require('./routes/tnPlots');
+const adminRoutes = require('./routes/admin');
 
 const app = express();
 const server = http.createServer(app);
@@ -30,6 +34,12 @@ app.use(cors({
 }));
 app.use(express.json());
 
+const uploadsDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+}
+app.use('/uploads', express.static(uploadsDir));
+
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/plots', plotRoutes);
@@ -38,6 +48,7 @@ app.use('/api/contact', contactRoutes);
 app.use('/api/properties', propertyRoutes);
 app.use('/api/scrape', scrapeRoutes);
 app.use('/api/tn-plots', tnPlotRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -85,6 +96,10 @@ cron.schedule('0 * * * *', async () => {
 const PORT = process.env.PORT || 5000;
 
 connectDB().then(() => {
+    ensureAdminUser().catch((error) => {
+        console.error('Admin bootstrap failed:', error.message);
+    });
+
     server.listen(PORT, () => {
         console.log(`🚀 PlotsFinder API server running on port ${PORT}`);
         console.log(`📡 Health check: http://localhost:${PORT}/api/health`);

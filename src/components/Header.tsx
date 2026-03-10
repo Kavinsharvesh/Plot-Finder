@@ -57,27 +57,27 @@ const Header = () => {
       transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
         isScrolled
-          ? "bg-primary/98 backdrop-blur-xl shadow-2xl border-b border-white/5"
-          : "bg-primary/90 backdrop-blur-md border-b border-white/10"
+          ? "bg-primary shadow-2xl border-b border-white/5"
+          : "bg-primary border-b border-white/10"
       }`}
     >
       <div className="container-custom">
-        <div className="flex items-center justify-between h-16 md:h-20">
+        <div className="flex items-center justify-between h-20 md:h-24">
           {/* Logo */}
           <div className="flex items-center gap-4">
             <Link to="/" className="flex items-center gap-3 group">
             <motion.div
               whileHover={{ rotate: [0, -10, 10, 0], scale: 1.05 }}
               transition={{ duration: 0.5 }}
-              className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center shadow-gold"
+              className="w-11 h-11 rounded-xl bg-accent flex items-center justify-center shadow-gold"
             >
-              <MapPin className="w-5 h-5 text-primary" />
+              <MapPin className="w-[22px] h-[22px] text-primary" />
             </motion.div>
             <div className="flex flex-col">
-              <span className="text-xl font-bold text-white group-hover:text-accent transition-colors duration-300">
+              <span className="text-[1.35rem] leading-none font-bold text-white group-hover:text-accent transition-colors duration-300">
                 PlotsFinder
               </span>
-              <span className="text-[10px] text-white/40 font-medium tracking-widest uppercase -mt-0.5 hidden sm:block">
+              <span className="text-[11px] text-white/40 font-medium tracking-[0.15em] uppercase mt-0.5 hidden sm:block">
                 Premium Land Marketplace
               </span>
             </div>
@@ -187,7 +187,7 @@ const Header = () => {
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            className="lg:hidden bg-primary/98 backdrop-blur-xl border-t border-white/5"
+            className="lg:hidden bg-primary border-t border-white/5"
           >
             <div className="container-custom py-6 space-y-1">
               {navItems.map((item, index) => (

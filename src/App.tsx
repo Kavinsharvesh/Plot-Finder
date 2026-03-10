@@ -13,6 +13,8 @@ import LoginPage from "./pages/LoginPage";
 import AdvertisePage from "./pages/AdvertisePage";
 import NotFound from "./pages/NotFound";
 import PlotDetailsPage from "./pages/PlotDetailsPage";
+import ScrollToTop from "./components/ScrollToTop";
+import AdminReviewPage from "./pages/AdminReviewPage";
 
 const queryClient = new QueryClient();
 
@@ -22,6 +24,7 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
+        <ScrollToTop />
         <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/map" element={<MapPage />} />
@@ -32,6 +35,7 @@ const App = () => (
           <Route path="/plots/:plotId" element={<PlotDetailsPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/advertise" element={<AdvertisePage />} />
+          <Route path="/admin/review" element={<AdminReviewPage />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

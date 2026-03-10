@@ -199,7 +199,10 @@ const MapView = () => {
   };
 
   return (
-    <div className="relative h-[calc(100vh-80px)] flex bg-[#f4f4f4]">
+    <div
+      className="relative flex bg-[#f4f4f4]"
+      style={{ height: "calc(100vh - var(--header-height-active))" }}
+    >
       <div className="flex-1 relative">
         <motion.div
           initial={{ opacity: 0, y: -16 }}

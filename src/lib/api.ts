@@ -19,13 +19,14 @@ export const getStoredUser = () => {
     }
 };
 
-export const storeAuth = (data: { token: string; _id: string; name: string; email: string; phone?: string }) => {
+export const storeAuth = (data: { token: string; _id: string; name: string; email: string; phone?: string; role?: "user" | "admin" }) => {
     localStorage.setItem('plotsfinder_token', data.token);
     localStorage.setItem('plotsfinder_user', JSON.stringify({
         _id: data._id,
         name: data.name,
         email: data.email,
         phone: data.phone,
+        role: data.role || "user",
     }));
 };
 
@@ -36,9 +37,12 @@ export const clearAuth = () => {
 
 export const isAuthenticated = (): boolean => Boolean(getStoredToken());
 
-const authHeaders = (): HeadersInit => {
+const authHeaders = (json = true): HeadersInit => {
     const token = getStoredToken();
-    return token ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } : { 'Content-Type': 'application/json' };
+    if (json) {
+        return token ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } : { 'Content-Type': 'application/json' };
+    }
+    return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
 // ─── Auth API ────────────────────────────────────────────
@@ -248,12 +252,28 @@ export const createListing = async (data: {
     sellerName: string;
     sellerPhone: string;
     sellerEmail?: string;
-}) => {
+}, files: { photos: File[]; approvalDocument: File }) => {
     const user = getStoredUser();
+    const formData = new FormData();
+
+    Object.entries({ ...data, userId: user?._id }).forEach(([key, value]) => {
+        if (value === undefined || value === null) return;
+        if (Array.isArray(value)) {
+            formData.append(key, JSON.stringify(value));
+            return;
+        }
+        formData.append(key, String(value));
+    });
+
+    files.photos.forEach((file) => {
+        formData.append('photos', file);
+    });
+    formData.append('approvalDocument', files.approvalDocument);
+
     const res = await fetch(`${API_BASE}/listings`, {
         method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify({ ...data, userId: user?._id }),
+        headers: authHeaders(false),
+        body: formData,
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to create listing');
@@ -292,6 +312,35 @@ export const fetchMyListings = async () => {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch your listings');
+    return json;
+};
+
+export const fetchAdminPendingListings = async (params: { page?: number; limit?: number } = {}) => {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== "") searchParams.set(key, String(value));
+    });
+
+    const suffix = searchParams.toString() ? `?${searchParams.toString()}` : "";
+    const res = await fetch(`${API_BASE}/admin/listings/pending${suffix}`, {
+        headers: authHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch pending listings');
+    return Array.isArray(json?.data) ? json.data : [];
+};
+
+export const updateListingStatus = async (
+    id: string,
+    data: { status: "pending" | "approved" | "rejected"; reviewNote?: string }
+) => {
+    const res = await fetch(`${API_BASE}/listings/${id}/status`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update listing status');
     return json;
 };
 

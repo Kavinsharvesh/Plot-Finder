@@ -25,6 +25,14 @@ const listingSchema = new mongoose.Schema({
         type: String,
         trim: true,
     },
+    photos: {
+        type: [String],
+        default: [],
+    },
+    approvalDocumentUrl: {
+        type: String,
+        trim: true,
+    },
     locality: {
         type: String,
         required: [true, 'Locality is required'],
@@ -124,6 +132,17 @@ const listingSchema = new mongoose.Schema({
         type: String,
         enum: ['pending', 'approved', 'rejected'],
         default: 'pending',
+    },
+    reviewedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+    },
+    reviewedAt: {
+        type: Date,
+    },
+    reviewNote: {
+        type: String,
+        trim: true,
     },
 }, {
     timestamps: true,
