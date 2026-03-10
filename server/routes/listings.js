@@ -74,7 +74,6 @@ router.post(
             if (!req.user || !['seller', 'admin'].includes(req.user.role)) {
                 return res.status(403).json({ message: 'Only approved sellers can add listings' });
             }
-
             const files = req.files || {};
             const photos = Array.isArray(files.photos)
                 ? files.photos.map((file) => `/uploads/listings/${file.filename}`)
@@ -116,6 +115,19 @@ router.post(
                 sellerPhone,
                 sellerEmail,
             } = req.body;
+
+            const normalizedSizeSqft = Number(sizeSqft);
+            const normalizedPriceLakhs = Number(priceLakhs);
+            const duplicate = await Listing.findOne({
+                district,
+                sizeSqft: normalizedSizeSqft,
+                priceLakhs: normalizedPriceLakhs,
+                facing,
+                approvalType,
+            });
+            if (duplicate) {
+                return res.status(409).json({ message: 'Duplicate plot listing detected.' });
+            }
 
             const listing = await Listing.create({
                 title,
@@ -218,6 +230,9 @@ router.post(
             }
             if (error.message && (error.message.includes('Only JPG') || error.message.includes('PDF'))) {
                 return res.status(400).json({ message: error.message });
+            }
+            if (error.code === 11000) {
+                return res.status(409).json({ message: 'This plot already exists in the system.' });
             }
             res.status(500).json({ message: 'Server error creating listing' });
         }

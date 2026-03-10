@@ -10,6 +10,7 @@ import SellPage from "./pages/SellPage";
 import ServicesPage from "./pages/ServicesPage";
 import ResourcesPage from "./pages/ResourcesPage";
 import RecommendationsPage from "./pages/RecommendationsPage";
+import DataIntelligencePage from "./pages/DataIntelligence";
 import LoginPage from "./pages/LoginPage";
 import AdvertisePage from "./pages/AdvertisePage";
 import NotFound from "./pages/NotFound";
@@ -36,6 +37,7 @@ const App = () => (
           <Route path="/sell" element={<SellPage />} />
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/recommendations" element={<RecommendationsPage />} />
+          <Route path="/DataIntelligence" element={<DataIntelligencePage />} />
           <Route path="/resources" element={<ResourcesPage />} />
           <Route path="/plots/:plotId" element={<PlotDetailsPage />} />
           <Route path="/login" element={<LoginPage />} />

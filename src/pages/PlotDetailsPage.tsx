@@ -162,7 +162,11 @@ const PlotDetailsPage = () => {
                 <div className="grid grid-cols-2 gap-4 mt-4 text-sm">
                   <div className="flex items-center gap-2"><Ruler className="w-4 h-4" /> {listing.sizeSqft} Sq.Ft</div>
                   <div className="flex items-center gap-2"><MapPin className="w-4 h-4" /> {listing.plotType}</div>
-                  <div className="flex items-center gap-2"><ShieldCheck className="w-4 h-4" /> {listing.approvalType}</div>
+                  {listing.approvalType && (
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4" /> {listing.approvalType}
+                    </div>
+                  )}
                   <div className="flex items-center gap-2"><CalendarClock className="w-4 h-4" /> {possessionLabel[listing.possessionStatus]}</div>
                 </div>
               </div>

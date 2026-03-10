@@ -23,6 +23,7 @@ const adminRoutes = require('./routes/admin');
 const sellerApplicationRoutes = require('./routes/sellerApplications');
 const contactRoutes = require('./routes/contact');
 const propertyRoutes = require('./routes/properties');
+const dataIntelligenceRoutes = require('./routes/dataIntelligence');
 const scrapeRoutes = require('./routes/scrape');
 const tnPlotRoutes = require('./routes/tnPlots');
 
@@ -66,6 +67,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/seller-applications', sellerApplicationRoutes);
 app.use('/api/contact', contactLimiter, contactRoutes);
 app.use('/api/properties', propertyRoutes);
+app.use('/api/data-intelligence', dataIntelligenceRoutes);
 app.use('/api/scrape', scrapeRoutes);
 app.use('/api/tn-plots', tnPlotRoutes);
 

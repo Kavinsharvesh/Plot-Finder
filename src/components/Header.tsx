@@ -90,110 +90,106 @@ const Header = () => {
       >
         <div className="container-custom">
           <div className="flex items-center justify-between h-20 md:h-24">
-          {/* Logo */}
-          <div className="flex items-center gap-4">
-            <Link to="/" className="flex items-center gap-3 group">
-              <motion.div
-                whileHover={{ rotate: [0, -10, 10, 0], scale: 1.05 }}
-                transition={{ duration: 0.5 }}
-                className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center shadow-gold"
-              >
-                <MapPin className="w-5 h-5 text-primary" />
-              </motion.div>
-              <div className="flex flex-col">
-                <span className="text-xl font-bold text-white group-hover:text-accent transition-colors duration-300">
-                  PlotsFinder
-                </span>
-                <span className="text-[10px] text-white/40 font-medium tracking-widest uppercase -mt-0.5 hidden sm:block">
-                  Premium Land Marketplace
-                </span>
+            <div className="flex items-center gap-4">
+              <Link to="/" className="flex items-center gap-3 group">
+                <motion.div
+                  whileHover={{ rotate: [0, -10, 10, 0], scale: 1.05 }}
+                  transition={{ duration: 0.5 }}
+                  className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center shadow-gold"
+                >
+                  <MapPin className="w-5 h-5 text-primary" />
+                </motion.div>
+                <div className="flex flex-col">
+                  <span className="text-xl font-bold text-white group-hover:text-accent transition-colors duration-300">
+                    PlotsFinder
+                  </span>
+                  <span className="text-[10px] text-white/40 font-medium tracking-widest uppercase -mt-0.5 hidden sm:block">
+                    Premium Land Marketplace
+                  </span>
+                </div>
+              </Link>
+              <div className="hidden 2xl:block w-40">
+                <Select defaultValue="coimbatore">
+                  <SelectTrigger className="h-9 bg-white/5 border-white/20 text-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="chennai">Chennai</SelectItem>
+                    <SelectItem value="coimbatore">Coimbatore</SelectItem>
+                    <SelectItem value="madurai">Madurai</SelectItem>
+                    <SelectItem value="trichy">Tiruchirappalli</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-            </Link>
-            <div className="hidden 2xl:block w-40">
-              <Select defaultValue="coimbatore">
-                <SelectTrigger className="h-9 bg-white/5 border-white/20 text-white">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="chennai">Chennai</SelectItem>
-                  <SelectItem value="coimbatore">Coimbatore</SelectItem>
-                  <SelectItem value="madurai">Madurai</SelectItem>
-                  <SelectItem value="trichy">Tiruchirappalli</SelectItem>
-                </SelectContent>
-              </Select>
             </div>
-          </div>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden xl:flex items-center gap-0.5 2xl:gap-1">
-            {navItems.map((item, index) => (
-              <motion.div
-                key={item.label}
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 + index * 0.1 }}
-              >
-                <Link
-                  to={item.href}
-                  className={`px-2 2xl:px-4 py-2 text-sm font-medium border-b-2 transition-all duration-300 ${isActive(item.href)
-                      ? "text-accent border-accent"
-                      : "text-white/80 border-transparent hover:text-accent"
+            <nav className="hidden xl:flex items-center gap-0.5 2xl:gap-1">
+              {navItems.map((item, index) => (
+                <motion.div
+                  key={item.label}
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.1 + index * 0.1 }}
+                >
+                  <Link
+                    to={item.href}
+                    className={`px-2 2xl:px-4 py-2 text-sm font-medium border-b-2 transition-all duration-300 ${
+                      isActive(item.href)
+                        ? "text-accent border-accent"
+                        : "text-white/80 border-transparent hover:text-accent"
                     }`}
-                >
-                  {item.label}
-                </Link>
-              </motion.div>
-            ))}
-          </nav>
-
-          {/* Desktop Actions */}
-          <div className="hidden xl:flex items-center gap-1 2xl:gap-2">
-            {!adminUser && (
-              <Link to="/sell" className="hidden 2xl:block">
-                <Button className="bg-white/10 text-white hover:bg-white/20 border border-white/20 font-medium text-sm backdrop-blur-sm">
-                  Sell Plot
-                </Button>
-              </Link>
-            )}
-            {userName ? (
-              <>
-                {!isAdmin() && (
-                  <Link to="/dashboard">
-                    <Button variant="ghost" className="text-white/80 hover:text-white hover:bg-white/10 font-medium text-sm px-2 2xl:px-3">
-                      <LayoutDashboard className="w-4 h-4 2xl:mr-1" />
-                      <span className="hidden 2xl:inline">Dashboard</span>
-                    </Button>
+                  >
+                    {item.label}
                   </Link>
-                )}
-                <Button
-                  onClick={handleLogout}
-                  className="bg-accent text-primary hover:bg-accent/90 font-semibold text-sm shadow-gold"
-                >
-                  Logout
-                </Button>
-              </>
-            ) : (
-              <Link to="/login">
-                <Button className="bg-accent text-primary hover:bg-accent/90 font-semibold text-sm shadow-gold">
-                  Login
-                  <ChevronRight className="w-4 h-4 ml-1" />
-                </Button>
-              </Link>
-            )}
+                </motion.div>
+              ))}
+            </nav>
+
+            <div className="hidden xl:flex items-center gap-1 2xl:gap-2">
+              {!adminUser && (
+                <Link to="/sell" className="hidden 2xl:block">
+                  <Button className="bg-white/10 text-white hover:bg-white/20 border border-white/20 font-medium text-sm backdrop-blur-sm">
+                    Sell Plot
+                  </Button>
+                </Link>
+              )}
+              {userName ? (
+                <>
+                  {!isAdmin() && (
+                    <Link to="/dashboard">
+                      <Button variant="ghost" className="text-white/80 hover:text-white hover:bg-white/10 font-medium text-sm px-2 2xl:px-3">
+                        <LayoutDashboard className="w-4 h-4 2xl:mr-1" />
+                        <span className="hidden 2xl:inline">Dashboard</span>
+                      </Button>
+                    </Link>
+                  )}
+                  <Button
+                    onClick={handleLogout}
+                    className="bg-accent text-primary hover:bg-accent/90 font-semibold text-sm shadow-gold"
+                  >
+                    Logout
+                  </Button>
+                </>
+              ) : (
+                <Link to="/login">
+                  <Button className="bg-accent text-primary hover:bg-accent/90 font-semibold text-sm shadow-gold">
+                    Login
+                    <ChevronRight className="w-4 h-4 ml-1" />
+                  </Button>
+                </Link>
+              )}
+            </div>
+
+            <motion.button
+              className="xl:hidden p-2 text-white rounded-lg hover:bg-white/10 transition-colors"
+              onClick={() => setIsMenuOpen(!isMenuOpen)}
+              whileTap={{ scale: 0.95 }}
+            >
+              {isMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </motion.button>
           </div>
-
-          {/* Mobile Menu Toggle */}
-          <motion.button
-            className="xl:hidden p-2 text-white rounded-lg hover:bg-white/10 transition-colors"
-            onClick={() => setIsMenuOpen(!isMenuOpen)}
-            whileTap={{ scale: 0.95 }}
-          >
-            {isMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </motion.button>
-        </div>
         </div>
 
-        {/* Mobile Menu */}
         <AnimatePresence>
           {isMenuOpen && (
             <motion.div
@@ -213,10 +209,11 @@ const Header = () => {
                   >
                     <Link
                       to={item.href}
-                      className={`flex items-center justify-between py-3 px-4 rounded-xl font-medium transition-all duration-300 ${isActive(item.href)
+                      className={`flex items-center justify-between py-3 px-4 rounded-xl font-medium transition-all duration-300 ${
+                        isActive(item.href)
                           ? "text-accent border-b-2 border-accent"
                           : "text-white/80 border-b-2 border-transparent hover:text-accent"
-                        }`}
+                      }`}
                       onClick={() => setIsMenuOpen(false)}
                     >
                       {item.label}
