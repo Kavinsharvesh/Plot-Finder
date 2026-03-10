@@ -153,5 +153,10 @@ listingSchema.index({ priceLakhs: 1 });
 listingSchema.index({ sizeSqft: 1 });
 listingSchema.index({ createdAt: -1 });
 listingSchema.index({ title: 'text', locality: 'text', location: 'text', district: 'text' });
+// Prevent duplicate plots with same core attributes
+listingSchema.index(
+    { district: 1, sizeSqft: 1, priceLakhs: 1, facing: 1, approvalType: 1 },
+    { unique: true }
+);
 
 module.exports = mongoose.model('Listing', listingSchema);

@@ -68,6 +68,21 @@ router.post('/', protect, async (req, res) => {
             sellerEmail,
         } = req.body;
 
+        const duplicate = await Listing.findOne({
+            district,
+            sizeSqft,
+            priceLakhs,
+            facing,
+            approvalType,
+        });
+
+        if (duplicate) {
+            return res.status(409).json({
+                success: false,
+                message: 'Duplicate plot listing detected.',
+            });
+        }
+
         const listing = await Listing.create({
             title,
             location,
@@ -107,6 +122,12 @@ router.post('/', protect, async (req, res) => {
         if (error.name === 'ValidationError') {
             const messages = Object.values(error.errors).map(e => e.message);
             return res.status(400).json({ message: messages.join(', ') });
+        }
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: 'This plot already exists in the system.',
+            });
         }
         res.status(500).json({ message: 'Server error creating listing' });
     }

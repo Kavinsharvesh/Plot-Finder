@@ -201,6 +201,52 @@ export interface PropertyStats {
     averagePrice: number;
 }
 
+export interface IntelligenceRecommendation {
+    _id: string;
+    title: string;
+    location?: string;
+    district?: string;
+    locality?: string;
+    price?: string;
+    priceLakhs?: number;
+    sizeSqft?: number;
+    facing?: string;
+    approvalType?: string;
+    plotType?: string;
+    imageUrl?: string;
+    detailUrl?: string;
+}
+
+export interface CityStat {
+    city: string;
+    count: number;
+    avgPriceLakhs: number;
+}
+
+export interface DataIntelligenceResponse {
+    status: 'ok' | 'empty';
+    message?: string;
+    totalPlots?: number;
+    averagePrice?: number;
+    averageAreaSize?: number;
+    mostCommonCity?: string;
+    highestPricePlot?: IntelligenceRecommendation | null;
+    topCities?: CityStat[];
+    priceStats?: {
+        min: number;
+        max: number;
+        avg: number;
+    };
+    areaStats?: {
+        min: number;
+        max: number;
+        avg: number;
+    };
+    facingDistribution?: { label: string; count: number }[];
+    approvalDistribution?: { label: string; count: number }[];
+    featureInsights?: { label: string; count: number }[];
+}
+
 export const fetchProperties = async (params: {
     city?: string;
     state?: string;
@@ -235,6 +281,13 @@ export const fetchPropertyStats = async (): Promise<PropertyStats> => {
     const res = await fetch(`${API_BASE}/properties/stats`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch stats');
+    return json;
+};
+
+export const fetchDataIntelligence = async (): Promise<DataIntelligenceResponse> => {
+    const res = await fetch(`${API_BASE}/data-intelligence`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch intelligence');
     return json;
 };
 

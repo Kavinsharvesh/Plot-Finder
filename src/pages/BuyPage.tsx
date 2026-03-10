@@ -413,7 +413,7 @@ const BuyPage = () => {
                       <p>Price: Rs {item.priceLakhs} L</p>
                       <p>Area: {item.sizeSqft} sqft</p>
                       <p>Type: {item.plotType}</p>
-                      <p>Approval: {item.approvalType}</p>
+                      {item.approvalType && <p>Approval: {item.approvalType}</p>}
                     </div>
                   </div>
                 ))}
@@ -650,10 +650,12 @@ const BuyPage = () => {
                                 <p className="text-muted-foreground">Facing</p>
                                 <p className="font-semibold">{plot.facing}</p>
                               </div>
-                              <div>
-                                <p className="text-muted-foreground">Approval</p>
-                                <p className="font-semibold">{plot.approvalType}</p>
-                              </div>
+                              {plot.approvalType && (
+                                <div>
+                                  <p className="text-muted-foreground">Approval</p>
+                                  <p className="font-semibold">{plot.approvalType}</p>
+                                </div>
+                              )}
                               <div>
                                 <p className="text-muted-foreground">Possession</p>
                                 <p className="font-semibold">{possessionLabel[plot.possessionStatus]}</p>

@@ -38,9 +38,9 @@ const Header = () => {
 
   const navItems = [
     { label: "Buy", href: "/buy" },
+    { label: "Sell", href: "/sell" },
     { label: "Map", href: "/map" },
     { label: "Recommendations", href: "/recommendations" },
-    { label: "Sell", href: "/sell" },
     { label: "Services", href: "/services" },
     { label: "Resources", href: "/resources" },
   ];
@@ -108,7 +108,7 @@ const Header = () => {
               >
                 <Link
                   to={item.href}
-                  className={`relative px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${isActive(item.href)
+                  className={`relative inline-flex items-center justify-center whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${isActive(item.href)
                       ? "text-accent bg-accent/10"
                       : "text-white/80 hover:text-white hover:bg-white/5"
                     }`}
@@ -129,20 +129,17 @@ const Header = () => {
 
           {/* Desktop Actions */}
           <div className="hidden lg:flex items-center gap-2">
+            <Link to="/DataIntelligence">
+              <Button variant="ghost" className="text-accent hover:bg-accent/10 font-medium text-sm border border-accent/70">
+                Data Intelligence
+              </Button>
+            </Link>
             <Link to="/advertise">
               <Button
                 variant="ghost"
                 className="text-white/80 hover:text-white hover:bg-white/10 font-medium text-sm border border-accent/70"
               >
                 Advertise
-              </Button>
-            </Link>
-            <Button variant="ghost" className="text-accent hover:bg-accent/10 font-medium text-sm border border-accent/70">
-              Data Intelligence
-            </Button>
-            <Link to="/sell">
-              <Button className="bg-white/10 text-white hover:bg-white/20 border border-white/20 font-medium text-sm backdrop-blur-sm">
-                Sell Plot
               </Button>
             </Link>
             {userName ? (
@@ -212,14 +209,14 @@ const Header = () => {
                 </motion.div>
               ))}
               <div className="flex flex-col gap-2 pt-4 mt-4 border-t border-white/10">
+                <Link to="/DataIntelligence" onClick={() => setIsMenuOpen(false)}>
+                  <Button className="w-full bg-white/10 text-white border border-white/20 hover:bg-white/20 font-medium transition-all duration-300">
+                    Data Intelligence
+                  </Button>
+                </Link>
                 <Link to="/advertise" onClick={() => setIsMenuOpen(false)}>
                   <Button className="w-full bg-white/10 text-white border border-white/20 hover:bg-white/20 font-medium transition-all duration-300">
                     Advertise
-                  </Button>
-                </Link>
-                <Link to="/sell" onClick={() => setIsMenuOpen(false)}>
-                  <Button className="w-full bg-white text-primary font-semibold hover:bg-accent hover:text-primary transition-all duration-300">
-                    Sell Plot
                   </Button>
                 </Link>
                 {userName ? (

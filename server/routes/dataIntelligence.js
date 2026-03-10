@@ -1,0 +1,149 @@
+const express = require('express');
+const Listing = require('../models/Listing');
+
+const router = express.Router();
+
+// GET /api/data-intelligence — analytics generated from live plot listings
+router.get('/', async (req, res) => {
+    try {
+        const totalPlots = await Listing.countDocuments();
+
+        if (totalPlots === 0) {
+            return res.json({
+                status: 'empty',
+                message: 'No plot data available yet. Analytics will appear once listings are added.',
+            });
+        }
+
+        const cityExpr = { $ifNull: ['$district', '$locality'] };
+
+        const [priceStatsAgg, areaStatsAgg, topCityAgg, topCitiesAgg, highestPriceAgg, facingAgg, approvalAgg, featureAgg] = await Promise.all([
+            Listing.aggregate([
+                { $match: { priceLakhs: { $gt: 0 } } },
+                {
+                    $group: {
+                        _id: null,
+                        min: { $min: '$priceLakhs' },
+                        max: { $max: '$priceLakhs' },
+                        avg: { $avg: '$priceLakhs' },
+                    },
+                },
+            ]),
+            Listing.aggregate([
+                { $match: { sizeSqft: { $gt: 0 } } },
+                {
+                    $group: {
+                        _id: null,
+                        min: { $min: '$sizeSqft' },
+                        max: { $max: '$sizeSqft' },
+                        avg: { $avg: '$sizeSqft' },
+                    },
+                },
+            ]),
+            Listing.aggregate([
+                { $addFields: { cityName: cityExpr } },
+                { $match: { cityName: { $ne: null } } },
+                { $group: { _id: '$cityName', count: { $sum: 1 } } },
+                { $sort: { count: -1 } },
+                { $limit: 1 },
+            ]),
+            Listing.aggregate([
+                { $addFields: { cityName: cityExpr } },
+                { $match: { cityName: { $ne: null } } },
+                {
+                    $group: {
+                        _id: '$cityName',
+                        count: { $sum: 1 },
+                        avgPriceLakhs: { $avg: '$priceLakhs' },
+                    },
+                },
+                { $sort: { count: -1 } },
+                { $limit: 6 },
+            ]),
+            Listing.aggregate([
+                { $match: { priceLakhs: { $gt: 0 } } },
+                { $sort: { priceLakhs: -1 } },
+                { $limit: 1 },
+                {
+                    $project: {
+                        title: 1,
+                        location: 1,
+                        district: 1,
+                        locality: 1,
+                        price: 1,
+                        priceLakhs: 1,
+                        sizeSqft: 1,
+                        facing: 1,
+                        approvalType: 1,
+                        plotType: 1,
+                        imageUrl: 1,
+                    },
+                },
+            ]),
+            Listing.aggregate([
+                { $match: { facing: { $ne: null } } },
+                { $group: { _id: '$facing', count: { $sum: 1 } } },
+                { $sort: { count: -1 } },
+            ]),
+            Listing.aggregate([
+                { $match: { approvalType: { $ne: null } } },
+                { $group: { _id: '$approvalType', count: { $sum: 1 } } },
+                { $sort: { count: -1 } },
+            ]),
+            Listing.aggregate([
+                { $unwind: '$amenities' },
+                { $match: { amenities: { $ne: null } } },
+                { $group: { _id: '$amenities', count: { $sum: 1 } } },
+                { $sort: { count: -1 } },
+                { $limit: 10 },
+            ]),
+        ]);
+
+        const topCities = topCitiesAgg.map(row => ({
+            city: row._id,
+            count: row.count,
+            avgPriceLakhs: Math.round(row.avgPriceLakhs || 0),
+        }));
+
+        const priceStats = priceStatsAgg[0]
+            ? {
+                min: Math.round(priceStatsAgg[0].min || 0),
+                max: Math.round(priceStatsAgg[0].max || 0),
+                avg: Math.round(priceStatsAgg[0].avg || 0),
+            }
+            : { min: 0, max: 0, avg: 0 };
+
+        const areaStats = areaStatsAgg[0]
+            ? {
+                min: Math.round(areaStatsAgg[0].min || 0),
+                max: Math.round(areaStatsAgg[0].max || 0),
+                avg: Math.round(areaStatsAgg[0].avg || 0),
+            }
+            : { min: 0, max: 0, avg: 0 };
+
+        const mostCommonCity = topCityAgg[0]?._id || 'N/A';
+        const averagePrice = priceStats.avg;
+        const averageAreaSize = areaStats.avg;
+        const highestPricePlot = highestPriceAgg[0] || null;
+
+        res.json({
+            status: 'ok',
+            totalPlots,
+            averagePrice,
+            averageAreaSize,
+            mostCommonCity,
+            highestPricePlot,
+            topCities,
+            priceStats,
+            areaStats,
+            facingDistribution: facingAgg.map(row => ({ label: row._id, count: row.count })),
+            approvalDistribution: approvalAgg.map(row => ({ label: row._id, count: row.count })),
+            featureInsights: featureAgg.map(row => ({ label: row._id, count: row.count })),
+        });
+    } catch (error) {
+        console.error('Data intelligence error:', error);
+        res.status(500).json({ message: 'Server error fetching data intelligence' });
+    }
+});
+
+module.exports = router;
