@@ -5,6 +5,23 @@ const { paginate } = require('../utils/pagination');
 
 const router = express.Router();
 
+// GET /api/listings/stats — public stats for homepage
+router.get('/stats', async (req, res) => {
+    try {
+        const [total, approved, pending, rejected, districts] = await Promise.all([
+            Listing.countDocuments(),
+            Listing.countDocuments({ status: 'approved' }),
+            Listing.countDocuments({ status: 'pending' }),
+            Listing.countDocuments({ status: 'rejected' }),
+            Listing.distinct('district'),
+        ]);
+        res.json({ total, approved, pending, rejected, districts: districts.length });
+    } catch (error) {
+        console.error('Listings stats error:', error);
+        res.status(500).json({ message: 'Server error' });
+    }
+});
+
 // GET /api/listings/my-listings — get user's own listings (protected)
 router.get('/my-listings', protect, async (req, res) => {
     try {
@@ -28,6 +45,7 @@ router.post('/', protect, async (req, res) => {
             latitude,
             longitude,
             imageUrl,
+            images,
             locality,
             district,
             plotType,
@@ -56,6 +74,7 @@ router.post('/', protect, async (req, res) => {
             latitude,
             longitude,
             imageUrl,
+            images: Array.isArray(images) ? images : [],
             locality,
             district,
             plotType,

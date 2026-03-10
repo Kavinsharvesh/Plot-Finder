@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { MapPin, FileText, CheckCircle, ArrowRight, Loader2, Building2, Phone, User, Mail, IndianRupee, Ruler, ShieldCheck } from "lucide-react";
+import { MapPin, FileText, CheckCircle, ArrowRight, Loader2, Building2, Phone, User, Mail, IndianRupee, Ruler, ShieldCheck, ImagePlus, X as XIcon, Upload } from "lucide-react";
 import { Link } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -17,7 +17,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { createListing, fetchMyListings, getStoredUser, isAuthenticated } from "@/lib/api";
+import { createListing, fetchMyListings, getStoredUser, isAuthenticated, uploadImages } from "@/lib/api";
 import { tamilNaduDistricts } from "@/data/tnMarketplace";
 
 const steps = [
@@ -102,6 +102,9 @@ const SellPage = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingListings, setIsLoadingListings] = useState(false);
   const [myListings, setMyListings] = useState<ListingItem[]>([]);
+  const [uploadedImages, setUploadedImages] = useState<string[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [formData, setFormData] = useState<FormState>(buildInitialForm());
 
   const requiredMissing = useMemo(() => {
@@ -190,7 +193,8 @@ const SellPage = () => {
         location: formData.location.trim(),
         latitude,
         longitude,
-        imageUrl: formData.imageUrl.trim() || undefined,
+        imageUrl: uploadedImages[0] || formData.imageUrl.trim() || undefined,
+        images: uploadedImages.length > 0 ? uploadedImages : undefined,
         locality: formData.locality.trim(),
         district: formData.district,
         plotType: formData.plotType,
@@ -216,6 +220,7 @@ const SellPage = () => {
       const result = await createListing(payload);
       toast({ title: "Listing Submitted", description: result.message });
       setFormData(buildInitialForm());
+      setUploadedImages([]);
       await loadMyListings();
     } catch (error: any) {
       toast({ title: "Submission Failed", description: error.message, variant: "destructive" });
@@ -339,8 +344,7 @@ const SellPage = () => {
                           disabled={isLoading}
                         />
                         <Input
-                          type="url"
-                          placeholder="Image URL (optional)"
+                          placeholder="Image URL (optional, or use uploader below)"
                           value={formData.imageUrl}
                           onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
                           disabled={isLoading}
@@ -358,6 +362,113 @@ const SellPage = () => {
                             <SelectItem value="industrial">Industrial</SelectItem>
                           </SelectContent>
                         </Select>
+                      </div>
+
+                      {/* Image Upload Section */}
+                      <div className="mt-4">
+                        <label className="text-sm font-medium text-muted-foreground mb-2 block">
+                          <ImagePlus className="w-4 h-4 inline mr-1" />
+                          Property Photos (up to 10 images, 5MB each)
+                        </label>
+                        <div
+                          className={`border-2 border-dashed rounded-xl p-6 text-center transition-colors cursor-pointer ${
+                            dragActive
+                              ? "border-amber-400 bg-amber-50"
+                              : "border-slate-300 hover:border-amber-400/50 hover:bg-slate-50"
+                          }`}
+                          onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setDragActive(true); }}
+                          onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragActive(false); }}
+                          onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                          onDrop={async (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setDragActive(false);
+                            const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+                            if (files.length === 0) return;
+                            if (uploadedImages.length + files.length > 10) {
+                              toast({ title: "Too many images", description: "Maximum 10 images allowed.", variant: "destructive" });
+                              return;
+                            }
+                            setIsUploading(true);
+                            try {
+                              const result = await uploadImages(files);
+                              setUploadedImages(prev => [...prev, ...result.urls]);
+                              toast({ title: `${result.urls.length} image(s) uploaded` });
+                            } catch (err: any) {
+                              toast({ title: "Upload failed", description: err.message, variant: "destructive" });
+                            } finally {
+                              setIsUploading(false);
+                            }
+                          }}
+                          onClick={() => document.getElementById('plot-image-input')?.click()}
+                        >
+                          <input
+                            id="plot-image-input"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            multiple
+                            className="hidden"
+                            onChange={async (e) => {
+                              const files = Array.from(e.target.files || []);
+                              if (files.length === 0) return;
+                              if (uploadedImages.length + files.length > 10) {
+                                toast({ title: "Too many images", description: "Maximum 10 images allowed.", variant: "destructive" });
+                                return;
+                              }
+                              setIsUploading(true);
+                              try {
+                                const result = await uploadImages(files);
+                                setUploadedImages(prev => [...prev, ...result.urls]);
+                                toast({ title: `${result.urls.length} image(s) uploaded` });
+                              } catch (err: any) {
+                                toast({ title: "Upload failed", description: err.message, variant: "destructive" });
+                              } finally {
+                                setIsUploading(false);
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                          {isUploading ? (
+                            <div className="flex flex-col items-center gap-2">
+                              <Loader2 className="w-8 h-8 text-amber-500 animate-spin" />
+                              <p className="text-sm text-muted-foreground">Uploading images...</p>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col items-center gap-2">
+                              <Upload className="w-8 h-8 text-slate-400" />
+                              <p className="text-sm font-medium text-slate-600">Drop images here or click to browse</p>
+                              <p className="text-xs text-muted-foreground">JPEG, PNG, WebP • Max 5MB each</p>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Image Previews */}
+                        {uploadedImages.length > 0 && (
+                          <div className="grid grid-cols-3 sm:grid-cols-5 gap-3 mt-4">
+                            {uploadedImages.map((url, idx) => (
+                              <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-200 aspect-[4/3]">
+                                <img
+                                  src={url.startsWith('/') ? `http://localhost:5001${url}` : url}
+                                  alt={`Upload ${idx + 1}`}
+                                  className="w-full h-full object-cover"
+                                />
+                                <button
+                                  type="button"
+                                  className="absolute top-1 right-1 w-6 h-6 rounded-full bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-lg"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setUploadedImages(prev => prev.filter((_, i) => i !== idx));
+                                  }}
+                                >
+                                  <XIcon className="w-3.5 h-3.5" />
+                                </button>
+                                {idx === 0 && (
+                                  <span className="absolute bottom-1 left-1 text-[10px] font-semibold bg-amber-400 text-slate-900 px-1.5 py-0.5 rounded">Cover</span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
 
