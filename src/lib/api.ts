@@ -290,10 +290,53 @@ export interface TNPlotApiItem {
     source?: string;
 }
 
+export interface RecommendationQuery {
+    city: string;
+    price?: number;
+    sqft?: number;
+    lat?: number;
+    lng?: number;
+    minPrice?: number;
+    maxPrice?: number;
+    minSqft?: number;
+    maxSqft?: number;
+    radiusKm?: number;
+    source?: string;
+    k?: number;
+}
+
+export interface RecommendedTNPlot extends TNPlotApiItem {
+    distance: number;
+    similarity_score: number;
+    match_score?: number;
+    geo_distance_km?: number | null;
+}
+
 export const fetchTNPlots = async (city: string): Promise<TNPlotApiItem[]> => {
     const res = await fetch(`${API_BASE}/tn-plots?city=${encodeURIComponent(city)}`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || json.message || 'Failed to fetch Tamil Nadu plots');
+    return Array.isArray(json) ? json : [];
+};
+
+export const fetchRecommendations = async (query: RecommendationQuery): Promise<RecommendedTNPlot[]> => {
+    const params = new URLSearchParams();
+    params.set("city", query.city);
+    if (query.price !== undefined) params.set("price", String(query.price));
+    if (query.sqft !== undefined) params.set("sqft", String(query.sqft));
+    if (query.lat !== undefined) params.set("lat", String(query.lat));
+    if (query.lng !== undefined) params.set("lng", String(query.lng));
+    if (query.minPrice !== undefined) params.set("minPrice", String(query.minPrice));
+    if (query.maxPrice !== undefined) params.set("maxPrice", String(query.maxPrice));
+    if (query.minSqft !== undefined) params.set("minSqft", String(query.minSqft));
+    if (query.maxSqft !== undefined) params.set("maxSqft", String(query.maxSqft));
+    if (query.radiusKm !== undefined) params.set("radiusKm", String(query.radiusKm));
+    if (query.source !== undefined) params.set("source", String(query.source));
+    if (query.k !== undefined) params.set("k", String(query.k));
+
+    const res = await fetch(`${API_BASE}/recommendations?${params.toString()}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || json.message || 'Failed to fetch recommendations');
     return Array.isArray(json) ? json : [];
 };
 

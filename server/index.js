@@ -22,6 +22,7 @@ const contactRoutes = require('./routes/contact');
 const propertyRoutes = require('./routes/properties');
 const scrapeRoutes = require('./routes/scrape');
 const tnPlotRoutes = require('./routes/tnPlots');
+const recommendationRoutes = require('./routes/recommendations');
 const adminRoutes = require('./routes/admin');
 const uploadRoutes = require('./routes/upload');
 
@@ -92,6 +93,7 @@ app.use('/api/contact', contactLimiter, contactRoutes);
 app.use('/api/properties', propertyRoutes);
 app.use('/api/scrape', scrapeRoutes);
 app.use('/api/tn-plots', tnPlotRoutes);
+app.use('/api/recommendations', recommendationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/upload', uploadLimiter, uploadRoutes);
 
@@ -142,6 +144,7 @@ connectDB().then(() => {
         console.log(`🏠 Properties:   http://localhost:${PORT}/api/properties`);
         console.log(`🔧 Scrape:       POST http://localhost:${PORT}/api/scrape`);
         console.log(`📡 TN Plots:     GET http://localhost:${PORT}/api/tn-plots?city=Coimbatore`);
+        console.log(`🤖 Recommend:    GET http://localhost:${PORT}/api/recommendations?city=coimbatore&price=6000000&sqft=1500`);
         console.log(`📁 Uploads:      http://localhost:${PORT}/uploads/`);
     });
 });

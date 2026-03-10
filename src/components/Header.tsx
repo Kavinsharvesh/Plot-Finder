@@ -39,6 +39,7 @@ const Header = () => {
   const navItems = [
     { label: "Buy", href: "/buy" },
     { label: "Map", href: "/map" },
+    { label: "Recommendations", href: "/recommendations" },
     { label: "Sell", href: "/sell" },
     { label: "Services", href: "/services" },
     { label: "Resources", href: "/resources" },
