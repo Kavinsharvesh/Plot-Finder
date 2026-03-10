@@ -1,4 +1,4 @@
-import Header from "@/components/Header";
+﻿import Header from "@/components/Header";
 import Hero from "@/components/Hero";
 import Stats from "@/components/Stats";
 import FeaturedPlots from "@/components/FeaturedPlots";
@@ -7,7 +7,7 @@ import Footer from "@/components/Footer";
 
 const Index = () => {
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen bg-[#f4f4f4]">
       <Header />
       <main>
         <Hero />
@@ -21,3 +21,4 @@ const Index = () => {
 };
 
 export default Index;
+

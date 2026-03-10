@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+﻿import { motion } from "framer-motion";
 import { FileCheck, Scale, Building, Landmark, Shield, Calculator, Users, Phone } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -46,7 +46,7 @@ const services = [
 
 const ServicesPage = () => {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-[#f4f4f4] text-foreground">
       <Header />
       
       {/* Hero Section */}
@@ -68,7 +68,7 @@ const ServicesPage = () => {
       </section>
 
       {/* Services Grid */}
-      <section className="py-16">
+      <section className="py-16 bg-[#f4f4f4]">
         <div className="container-custom">
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
             {services.map((service, index) => (
@@ -78,7 +78,7 @@ const ServicesPage = () => {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.1 }}
               >
-                <Card className="h-full hover:shadow-xl transition-all duration-300 group border-2 hover:border-accent/30">
+                <Card className="h-full hover:shadow-xl transition-all duration-300 group border border-slate-200 bg-white hover:border-accent/40">
                   <CardHeader>
                     <div className="w-14 h-14 rounded-xl bg-accent/10 flex items-center justify-center mb-4 group-hover:bg-accent/20 transition-colors">
                       <service.icon className="w-7 h-7 text-accent" />
@@ -107,7 +107,7 @@ const ServicesPage = () => {
       </section>
 
       {/* CTA Section */}
-      <section className="py-16 bg-slate-50">
+      <section className="py-16 bg-white">
         <div className="container-custom">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -141,3 +141,5 @@ const ServicesPage = () => {
 };
 
 export default ServicesPage;
+
+

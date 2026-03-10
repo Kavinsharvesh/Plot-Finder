@@ -1,10 +1,24 @@
-import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { Search, MapPin, Filter, Grid3X3, List, Loader2, Home, Maximize2, DollarSign, RefreshCw, AlertCircle } from "lucide-react";
+﻿
+import { Dispatch, SetStateAction, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  CalendarCheck2,
+  Heart,
+  HeartOff,
+  MapPin,
+  Phone,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Scale,
+  Mic,
+  ArrowUpDown,
+} from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -12,365 +26,763 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Card, CardContent } from "@/components/ui/card";
-import { fetchProperties, triggerScrape, fetchScrapeStatus, type Property } from "@/lib/api";
-import { useToast } from "@/hooks/use-toast";
+import { fetchListings, isAuthenticated, submitContact } from "@/lib/api";
+import { tamilNaduDistricts } from "@/data/tnMarketplace";
+import { toast } from "sonner";
+
+type ListingStatus = "pending" | "approved" | "rejected";
+type PlotType = "residential" | "commercial" | "agricultural" | "industrial";
+type PossessionStatus = "ready_to_register" | "ready_to_construct" | "under_development";
+type SortMode = "latest" | "price_low" | "price_high" | "size_low" | "size_high";
+
+interface BuyerListing {
+  _id: string;
+  title: string;
+  district: string;
+  locality: string;
+  location: string;
+  latitude?: number;
+  longitude?: number;
+  imageUrl?: string;
+  plotType: PlotType;
+  sizeSqft: number;
+  priceLakhs: number;
+  facing: string;
+  approvalType: string;
+  possessionStatus: PossessionStatus;
+  amenities?: string[];
+  sellerPhone: string;
+  status: ListingStatus;
+  description?: string;
+  createdAt: string;
+}
+
+interface ContactDraft {
+  name: string;
+  email: string;
+  phone: string;
+  message: string;
+}
+
+const possessionLabel: Record<PossessionStatus, string> = {
+  ready_to_register: "Ready to Register",
+  ready_to_construct: "Ready to Construct",
+  under_development: "Under Development",
+};
+
+const SHORTLIST_KEY = "plotsfinder_shortlist";
+const PAGE_SIZE = 6;
 
 const BuyPage = () => {
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [propertyType, setPropertyType] = useState("all");
-  const [sortBy, setSortBy] = useState("-scrapedAt");
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isScraping, setIsScraping] = useState(false);
-  const [hasData, setHasData] = useState(false);
-  const [totalResults, setTotalResults] = useState(0);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const { toast } = useToast();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [query, setQuery] = useState(searchParams.get("q") || "");
+  const [district, setDistrict] = useState(searchParams.get("district") || "all");
+  const [plotType, setPlotType] = useState(searchParams.get("type") || "all");
+  const [minPrice, setMinPrice] = useState(searchParams.get("min") || "all");
+  const [maxPrice, setMaxPrice] = useState(searchParams.get("max") || "all");
+  const [sortBy, setSortBy] = useState<SortMode>((searchParams.get("sort") as SortMode) || "latest");
 
-  // Check if we have any data, and load it
-  const loadProperties = async (page = 1) => {
-    setIsLoading(true);
-    try {
-      const params: any = { page, limit: 24, sort: sortBy };
-      if (searchQuery) params.search = searchQuery;
-      if (propertyType && propertyType !== "all") params.propertyType = propertyType;
+  const [selectedLocalities, setSelectedLocalities] = useState<string[]>([]);
+  const [selectedApprovals, setSelectedApprovals] = useState<string[]>([]);
+  const [selectedPossession, setSelectedPossession] = useState<string[]>([]);
+  const [minArea, setMinArea] = useState("all");
+  const [maxArea, setMaxArea] = useState("all");
 
-      const result = await fetchProperties(params);
-      setProperties(result.properties);
-      setTotalResults(result.pagination.total);
-      setTotalPages(result.pagination.totalPages);
-      setCurrentPage(result.pagination.page);
-      setHasData(result.pagination.total > 0);
-    } catch (error) {
-      console.log("API unavailable, no properties to show");
-      setProperties([]);
-      setHasData(false);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const [allListings, setAllListings] = useState<BuyerListing[]>([]);
+  const [isLoadingListings, setIsLoadingListings] = useState(false);
+  const [shortlistIds, setShortlistIds] = useState<string[]>([]);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [onlyShortlisted, setOnlyShortlisted] = useState(false);
+
+  const [activeContactId, setActiveContactId] = useState<string | null>(null);
+  const [contactType, setContactType] = useState<"callback" | "visit">("callback");
+  const [contactDraft, setContactDraft] = useState<ContactDraft>({
+    name: "",
+    email: "",
+    phone: "",
+    message: "",
+  });
+  const [isSubmittingContact, setIsSubmittingContact] = useState(false);
+  const [page, setPage] = useState(1);
+  const loggedIn = isAuthenticated();
 
   useEffect(() => {
-    loadProperties();
-  }, [sortBy]);
-
-  const handleSearch = () => {
-    loadProperties(1);
-  };
-
-  // Trigger a new scrape to get fresh data
-  const handleScrape = async (location = "") => {
-    setIsScraping(true);
+    const saved = localStorage.getItem(SHORTLIST_KEY);
+    if (!saved) return;
     try {
-      toast({ title: "🔍 Scraping started", description: `Fetching real-time property data${location ? ` for "${location}"` : ''}... This may take 1-2 minutes.` });
-
-      const result = await triggerScrape({
-        location: location || "Texas",
-        maxItems: 20,
-      });
-
-      toast({
-        title: "✅ Scrape complete!",
-        description: `${result.saved} new properties found, ${result.updated} updated.`
-      });
-
-      // Reload properties
-      await loadProperties(1);
-    } catch (error: any) {
-      toast({
-        title: "Scrape failed",
-        description: error.message,
-        variant: "destructive"
-      });
-    } finally {
-      setIsScraping(false);
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        setShortlistIds(parsed.filter((item) => typeof item === "string"));
+      }
+    } catch {
+      setShortlistIds([]);
     }
-  };
+  }, []);
 
-  const formatPrice = (property: Property) => {
-    if (property.priceFormatted) return property.priceFormatted;
-    if (property.price) return `$${property.price.toLocaleString()}`;
-    return "Price on request";
-  };
+  useEffect(() => {
+    localStorage.setItem(SHORTLIST_KEY, JSON.stringify(shortlistIds));
+  }, [shortlistIds]);
 
-  const formatSize = (property: Property) => {
-    if (property.lotSizeAcres && property.lotSizeAcres >= 1) {
-      return `${property.lotSizeAcres} acres`;
-    }
-    if (property.lotSizeSqft) return `${property.lotSizeSqft.toLocaleString()} sqft`;
-    if (property.lotSize) return property.lotSize;
-    if (property.livingArea) return `${property.livingArea.toLocaleString()} sqft`;
-    return "";
-  };
-
-  const getTypeLabel = (type: string) => {
-    const labels: Record<string, string> = {
-      land: "Land",
-      residential: "Residential",
-      commercial: "Commercial",
-      farm: "Farm/Ranch",
-      industrial: "Industrial",
-      multi_family: "Multi-Family",
-      other: "Other",
+  useEffect(() => {
+    const loadListings = async () => {
+      setIsLoadingListings(true);
+      try {
+        const listings = await fetchListings({ limit: 300 });
+        const approvedOnly = Array.isArray(listings)
+          ? listings.filter((item) => item.status === "approved")
+          : [];
+        setAllListings(approvedOnly);
+      } catch (error) {
+        console.error("Failed to load buyer listings:", error);
+        setAllListings([]);
+      } finally {
+        setIsLoadingListings(false);
+      }
     };
-    return labels[type] || type;
+
+    loadListings();
+  }, []);
+
+  const localityOptions = useMemo(
+    () => Array.from(new Set(allListings.map((row) => row.locality).filter(Boolean))).sort(),
+    [allListings]
+  );
+
+  const approvalOptions = useMemo(
+    () => Array.from(new Set(allListings.map((row) => row.approvalType).filter(Boolean))).sort(),
+    [allListings]
+  );
+
+  const results = useMemo(() => {
+    let rows = [...allListings];
+
+    if (query.trim()) {
+      const q = query.trim().toLowerCase();
+      rows = rows.filter((row) =>
+        [row.title, row.locality, row.district, row.location]
+          .filter(Boolean)
+          .some((value) => value.toLowerCase().includes(q))
+      );
+    }
+
+    if (district !== "all") rows = rows.filter((row) => row.district === district);
+    if (plotType !== "all") rows = rows.filter((row) => row.plotType === plotType);
+    if (minPrice !== "all") rows = rows.filter((row) => row.priceLakhs >= Number(minPrice));
+    if (maxPrice !== "all") rows = rows.filter((row) => row.priceLakhs <= Number(maxPrice));
+    if (minArea !== "all") rows = rows.filter((row) => row.sizeSqft >= Number(minArea));
+    if (maxArea !== "all") rows = rows.filter((row) => row.sizeSqft <= Number(maxArea));
+    if (selectedLocalities.length > 0) rows = rows.filter((row) => selectedLocalities.includes(row.locality));
+    if (selectedApprovals.length > 0) rows = rows.filter((row) => selectedApprovals.includes(row.approvalType));
+    if (selectedPossession.length > 0) rows = rows.filter((row) => selectedPossession.includes(row.possessionStatus));
+    if (onlyShortlisted) rows = rows.filter((row) => shortlistIds.includes(row._id));
+
+    switch (sortBy) {
+      case "price_low":
+        rows.sort((a, b) => a.priceLakhs - b.priceLakhs);
+        break;
+      case "price_high":
+        rows.sort((a, b) => b.priceLakhs - a.priceLakhs);
+        break;
+      case "size_low":
+        rows.sort((a, b) => a.sizeSqft - b.sizeSqft);
+        break;
+      case "size_high":
+        rows.sort((a, b) => b.sizeSqft - a.sizeSqft);
+        break;
+      default:
+        rows.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+    }
+
+    return rows;
+  }, [
+    allListings,
+    query,
+    district,
+    plotType,
+    minPrice,
+    maxPrice,
+    minArea,
+    maxArea,
+    selectedLocalities,
+    selectedApprovals,
+    selectedPossession,
+    onlyShortlisted,
+    shortlistIds,
+    sortBy,
+  ]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [
+    query,
+    district,
+    plotType,
+    minPrice,
+    maxPrice,
+    minArea,
+    maxArea,
+    selectedLocalities,
+    selectedApprovals,
+    selectedPossession,
+    onlyShortlisted,
+    sortBy,
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
+  const paginatedResults = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return results.slice(start, start + PAGE_SIZE);
+  }, [page, results]);
+
+  const applySearch = () => {
+    const next = new URLSearchParams();
+    if (query.trim()) next.set("q", query.trim());
+    if (district !== "all") next.set("district", district);
+    if (plotType !== "all") next.set("type", plotType);
+    if (minPrice !== "all") next.set("min", minPrice);
+    if (maxPrice !== "all") next.set("max", maxPrice);
+    if (sortBy !== "latest") next.set("sort", sortBy);
+    setSearchParams(next);
   };
+
+  const gateForContact = (phone: string) => {
+    if (!loggedIn) {
+      navigate("/login?redirect=%2Fbuy&intent=plot-contact");
+      return;
+    }
+    window.location.href = `tel:${phone}`;
+  };
+
+  const toggleFilterList = (
+    value: string,
+    setter: Dispatch<SetStateAction<string[]>>
+  ) => {
+    setter((prev) => (prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value]));
+  };
+
+  const toggleShortlist = (id: string) => {
+    setShortlistIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleCompare = (id: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      if (prev.length >= 3) {
+        toast.error("Compare supports up to 3 listings.");
+        return prev;
+      }
+      return [...prev, id];
+    });
+  };
+
+  const openContact = (listing: BuyerListing, type: "callback" | "visit") => {
+    setActiveContactId(listing._id);
+    setContactType(type);
+    setContactDraft({
+      name: "",
+      email: "",
+      phone: "",
+      message:
+        type === "visit"
+          ? `I want to schedule a site visit for ${listing.title} in ${listing.locality}.`
+          : `Please call me back about ${listing.title}.`,
+    });
+  };
+
+  const submitLead = async () => {
+    if (!activeContactId) return;
+    if (!contactDraft.name.trim() || !contactDraft.email.trim() || !contactDraft.message.trim()) {
+      toast.error("Name, email and message are required.");
+      return;
+    }
+
+    setIsSubmittingContact(true);
+    try {
+      await submitContact({
+        name: contactDraft.name.trim(),
+        email: contactDraft.email.trim(),
+        phone: contactDraft.phone.trim(),
+        message: `[${contactType.toUpperCase()}] ${contactDraft.message.trim()}`,
+        plotId: activeContactId,
+      });
+      toast.success(contactType === "visit" ? "Visit request submitted" : "Callback request submitted");
+      setActiveContactId(null);
+    } catch (error: any) {
+      toast.error(error.message || "Failed to submit your request");
+    } finally {
+      setIsSubmittingContact(false);
+    }
+  };
+
+  const compareRows = allListings.filter((item) => compareIds.includes(item._id));
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-[#f4f4f4] text-foreground">
       <Header />
 
-      {/* Hero Section */}
-      <section className="pt-24 pb-12 bg-primary">
-        <div className="container-custom">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-center mb-8"
-          >
-            <h1 className="text-4xl md:text-5xl font-bold text-white mb-4">
-              Find Your Perfect <span className="text-accent">Property</span>
-            </h1>
-            <p className="text-white/80 text-lg max-w-2xl mx-auto">
-              Browse real-time property listings powered by live market data
-            </p>
-          </motion.div>
+      <section className="pt-24 pb-8 border-b border-slate-200 bg-gradient-to-b from-white via-slate-50 to-slate-100">
+        <div className="container-custom space-y-5">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1">
+              <Sparkles className="w-3.5 h-3.5" />
+              Verified Plot Inventory
+            </span>
+            <span>{results.length} active plots</span>
+            <button
+              onClick={() => setOnlyShortlisted((prev) => !prev)}
+              className="rounded-full border border-slate-200 px-3 py-1 hover:border-amber-400/40"
+            >
+              {onlyShortlisted ? "Showing shortlists" : `Shortlisted (${shortlistIds.length})`}
+            </button>
+          </div>
 
-          {/* Search Bar */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="bg-white rounded-2xl p-4 md:p-6 shadow-xl max-w-4xl mx-auto"
-          >
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1 flex items-center gap-2 bg-slate-50 rounded-xl px-4">
-                <Search className="w-5 h-5 text-muted-foreground" />
-                <Input
-                  type="text"
-                  placeholder="Search by location, city, address..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                  className="border-0 bg-transparent focus-visible:ring-0"
-                />
-              </div>
-              <Select value={propertyType} onValueChange={setPropertyType}>
-                <SelectTrigger className="w-full md:w-40 bg-slate-50 border-0">
-                  <SelectValue placeholder="Property Type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Types</SelectItem>
-                  <SelectItem value="land">Land/Lots</SelectItem>
-                  <SelectItem value="residential">Residential</SelectItem>
-                  <SelectItem value="commercial">Commercial</SelectItem>
-                  <SelectItem value="farm">Farm/Ranch</SelectItem>
-                  <SelectItem value="industrial">Industrial</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button className="btn-gold" onClick={handleSearch}>
-                <Search className="w-4 h-4 mr-2" />
-                Search
-              </Button>
+          <div className="grid gap-3 md:grid-cols-[1fr_180px_180px_180px_auto]">
+            <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3">
+              <Search className="w-5 h-5 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && applySearch()}
+                className="border-0 bg-transparent text-foreground focus-visible:ring-0"
+                placeholder="Search by title, area, locality, district"
+              />
+              <Mic className="w-5 h-5 text-muted-foreground" />
             </div>
-          </motion.div>
+            <Select value={district} onValueChange={setDistrict}>
+              <SelectTrigger className="rounded-xl border-slate-200 bg-white text-foreground">
+                <SelectValue placeholder="District" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Districts</SelectItem>
+                {tamilNaduDistricts.map((name) => (
+                  <SelectItem key={name} value={name}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={plotType} onValueChange={setPlotType}>
+              <SelectTrigger className="rounded-xl border-slate-200 bg-white text-foreground">
+                <SelectValue placeholder="Plot Type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Types</SelectItem>
+                <SelectItem value="residential">Residential</SelectItem>
+                <SelectItem value="commercial">Commercial</SelectItem>
+                <SelectItem value="agricultural">Agricultural</SelectItem>
+                <SelectItem value="industrial">Industrial</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={sortBy} onValueChange={(value) => setSortBy(value as SortMode)}>
+              <SelectTrigger className="rounded-xl border-slate-200 bg-white text-foreground">
+                <ArrowUpDown className="w-4 h-4 mr-2 text-muted-foreground" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="latest">Latest</SelectItem>
+                <SelectItem value="price_low">Price: Low to High</SelectItem>
+                <SelectItem value="price_high">Price: High to Low</SelectItem>
+                <SelectItem value="size_low">Area: Low to High</SelectItem>
+                <SelectItem value="size_high">Area: High to Low</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button className="rounded-xl bg-amber-400 text-slate-950 hover:bg-amber-300" onClick={applySearch}>
+              Search
+            </Button>
+          </div>
+
+          {compareRows.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h2 className="text-sm font-semibold flex items-center gap-2 text-slate-700">
+                  <Scale className="w-4 h-4 text-amber-300" /> Compare Listings ({compareRows.length}/3)
+                </h2>
+                <Button variant="outline" className="border-slate-600 text-slate-700" onClick={() => setCompareIds([])}>
+                  Clear Compare
+                </Button>
+              </div>
+              <div className="grid gap-3 md:grid-cols-3">
+                {compareRows.map((item) => (
+                  <div key={item._id} className="rounded-lg border border-slate-200 bg-[#f4f4f4] p-3 text-sm">
+                    <p className="font-semibold line-clamp-1">{item.title}</p>
+                    <p className="text-muted-foreground mt-1">{item.locality}, {item.district}</p>
+                    <div className="mt-2 space-y-1 text-slate-700">
+                      <p>Price: Rs {item.priceLakhs} L</p>
+                      <p>Area: {item.sizeSqft} sqft</p>
+                      <p>Type: {item.plotType}</p>
+                      <p>Approval: {item.approvalType}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Filters & Results */}
-      <section className="py-12">
-        <div className="container-custom">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
-            <div>
-              <h2 className="text-2xl font-bold text-foreground">Available Properties</h2>
-              <p className="text-muted-foreground">
-                {isLoading ? "Loading..." : `${totalResults} properties found`}
-                {hasData && <span className="text-green-600 ml-2 text-xs font-medium">● Live data</span>}
-              </p>
+      <section className="container-custom py-8">
+        <div className="text-sm text-muted-foreground mb-4">
+          <Link to="/" className="hover:underline">Home</Link> / Plots in {district === "all" ? "Tamil Nadu" : district}
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-[330px_1fr]">
+          <aside className="rounded-xl border border-slate-200 bg-white h-fit">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="font-bold text-lg">FILTERS</h2>
+              <button
+                onClick={() => {
+                  setPlotType("all");
+                  setMinPrice("all");
+                  setMaxPrice("all");
+                  setMinArea("all");
+                  setMaxArea("all");
+                  setSelectedLocalities([]);
+                  setSelectedApprovals([]);
+                  setSelectedPossession([]);
+                  setOnlyShortlisted(false);
+                }}
+                className="text-sm text-muted-foreground flex items-center gap-1"
+              >
+                <SlidersHorizontal className="w-4 h-4" /> Reset
+              </button>
             </div>
-            <div className="flex items-center gap-3">
-              {/* Scrape Button */}
+
+            <div className="p-4 border-b border-slate-200">
+              <h3 className="font-semibold mb-3">Budget (Lakhs)</h3>
+              <div className="grid grid-cols-2 gap-2">
+                <Select value={minPrice} onValueChange={setMinPrice}>
+                  <SelectTrigger className="border-slate-200 bg-[#f4f4f4]"><SelectValue placeholder="Min" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Min</SelectItem>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="20">20</SelectItem>
+                    <SelectItem value="40">40</SelectItem>
+                    <SelectItem value="60">60</SelectItem>
+                    <SelectItem value="80">80</SelectItem>
+                    <SelectItem value="100">100</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={maxPrice} onValueChange={setMaxPrice}>
+                  <SelectTrigger className="border-slate-200 bg-[#f4f4f4]"><SelectValue placeholder="Max" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Max</SelectItem>
+                    <SelectItem value="40">40</SelectItem>
+                    <SelectItem value="60">60</SelectItem>
+                    <SelectItem value="80">80</SelectItem>
+                    <SelectItem value="100">100</SelectItem>
+                    <SelectItem value="150">150</SelectItem>
+                    <SelectItem value="200">200</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="p-4 border-b border-slate-200">
+              <h3 className="font-semibold mb-3">Plot Area (sqft)</h3>
+              <div className="grid grid-cols-2 gap-2">
+                <Select value={minArea} onValueChange={setMinArea}>
+                  <SelectTrigger className="border-slate-200 bg-[#f4f4f4]"><SelectValue placeholder="Min" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Min</SelectItem>
+                    <SelectItem value="600">600</SelectItem>
+                    <SelectItem value="1000">1000</SelectItem>
+                    <SelectItem value="1500">1500</SelectItem>
+                    <SelectItem value="2000">2000</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={maxArea} onValueChange={setMaxArea}>
+                  <SelectTrigger className="border-slate-200 bg-[#f4f4f4]"><SelectValue placeholder="Max" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Max</SelectItem>
+                    <SelectItem value="1200">1200</SelectItem>
+                    <SelectItem value="1800">1800</SelectItem>
+                    <SelectItem value="2400">2400</SelectItem>
+                    <SelectItem value="3000">3000</SelectItem>
+                    <SelectItem value="5000">5000</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="p-4 border-b border-slate-200">
+              <h3 className="font-semibold mb-3">Possession</h3>
+              <div className="space-y-2">
+                {Object.entries(possessionLabel).map(([key, label]) => (
+                  <label key={key} className="flex items-center gap-2 text-sm cursor-pointer text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={selectedPossession.includes(key)}
+                      onChange={() => toggleFilterList(key, setSelectedPossession)}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-4 border-b border-slate-200">
+              <h3 className="font-semibold mb-3">Approval</h3>
+              <div className="max-h-40 overflow-auto space-y-2 pr-2">
+                {approvalOptions.map((approval) => (
+                  <label key={approval} className="flex items-center gap-2 text-sm cursor-pointer text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={selectedApprovals.includes(approval)}
+                      onChange={() => toggleFilterList(approval, setSelectedApprovals)}
+                    />
+                    {approval}
+                  </label>
+                ))}
+                {approvalOptions.length === 0 && <p className="text-sm text-muted-foreground">No options yet.</p>}
+              </div>
+            </div>
+
+            <div className="p-4">
+              <h3 className="font-semibold mb-3">Localities</h3>
+              <div className="max-h-52 overflow-auto space-y-2 pr-2">
+                {localityOptions.map((item) => (
+                  <label key={item} className="flex items-center gap-2 text-sm cursor-pointer text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={selectedLocalities.includes(item)}
+                      onChange={() => toggleFilterList(item, setSelectedLocalities)}
+                    />
+                    {item}
+                  </label>
+                ))}
+                {localityOptions.length === 0 && <p className="text-sm text-muted-foreground">No localities yet.</p>}
+              </div>
+            </div>
+          </aside>
+
+          <main>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 className="text-2xl font-bold">Showing {results.length} Listings</h2>
               <Button
                 variant="outline"
-                className="gap-2 border-accent text-accent hover:bg-accent hover:text-primary"
-                onClick={() => handleScrape(searchQuery || "")}
-                disabled={isScraping}
+                className="border-slate-200 text-slate-700"
+                onClick={() => {
+                  const params = new URLSearchParams();
+                  if (district !== "all") params.set("district", district);
+                  if (query.trim()) params.set("q", query.trim());
+                  navigate(`/map?${params.toString()}`);
+                }}
               >
-                <RefreshCw className={`w-4 h-4 ${isScraping ? 'animate-spin' : ''}`} />
-                {isScraping ? 'Scraping...' : 'Fetch New Data'}
+                <MapPin className="w-4 h-4 mr-2" /> Explore on Map
               </Button>
-              <Select value={sortBy} onValueChange={(v) => { setSortBy(v); }}>
-                <SelectTrigger className="w-36 bg-white border">
-                  <SelectValue placeholder="Sort by" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="-scrapedAt">Newest</SelectItem>
-                  <SelectItem value="price">Price: Low → High</SelectItem>
-                  <SelectItem value="-price">Price: High → Low</SelectItem>
-                  <SelectItem value="-lotSizeSqft">Largest First</SelectItem>
-                </SelectContent>
-              </Select>
-              <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1">
-                <button
-                  onClick={() => setViewMode("grid")}
-                  className={`p-2 rounded ${viewMode === "grid" ? "bg-white shadow" : ""}`}
-                >
-                  <Grid3X3 className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => setViewMode("list")}
-                  className={`p-2 rounded ${viewMode === "list" ? "bg-white shadow" : ""}`}
-                >
-                  <List className="w-4 h-4" />
-                </button>
-              </div>
             </div>
-          </div>
 
-          {/* Loading State */}
-          {isLoading && (
-            <div className="flex items-center justify-center py-16">
-              <Loader2 className="w-8 h-8 animate-spin text-accent" />
-              <span className="ml-3 text-muted-foreground">Loading properties...</span>
-            </div>
-          )}
+            {isLoadingListings && (
+              <Card className="bg-white border-slate-200">
+                <CardContent className="py-10 text-center text-muted-foreground">
+                  Loading seller listings...
+                </CardContent>
+              </Card>
+            )}
 
-          {/* Empty State — No data yet */}
-          {!isLoading && !hasData && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="text-center py-20"
-            >
-              <div className="w-20 h-20 rounded-2xl bg-accent/10 flex items-center justify-center mx-auto mb-6">
-                <AlertCircle className="w-10 h-10 text-accent" />
-              </div>
-              <h3 className="text-2xl font-bold mb-3">No Properties Yet</h3>
-              <p className="text-muted-foreground mb-8 max-w-md mx-auto">
-                Click the button below to fetch real-time property listings from the market. This will scrape the latest available properties.
-              </p>
-              <Button
-                className="btn-gold text-lg px-8 py-6"
-                onClick={() => handleScrape("")}
-                disabled={isScraping}
-              >
-                <RefreshCw className={`w-5 h-5 mr-2 ${isScraping ? 'animate-spin' : ''}`} />
-                {isScraping ? 'Fetching Properties...' : 'Fetch Real-Time Properties'}
-              </Button>
-            </motion.div>
-          )}
+            {!isLoadingListings && (
+              <div className="space-y-4">
+                {paginatedResults.map((plot) => {
+                  const shortlisted = shortlistIds.includes(plot._id);
+                  const inCompare = compareIds.includes(plot._id);
+                  const isContactOpen = activeContactId === plot._id;
 
-          {/* Results Grid */}
-          {!isLoading && hasData && (
-            <>
-              <div className={`grid gap-6 ${viewMode === "grid" ? "md:grid-cols-2 lg:grid-cols-3" : "grid-cols-1"}`}>
-                {properties.map((property, index) => (
-                  <motion.div
-                    key={property._id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.03 }}
-                  >
-                    <Card className="overflow-hidden hover:shadow-xl transition-all duration-300 group h-full">
-                      <div className="relative overflow-hidden">
-                        {property.imageUrl ? (
-                          <img
-                            src={property.imageUrl}
-                            alt={property.title}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-52 object-cover group-hover:scale-105 transition-transform duration-500"
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).src = "https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=600&h=400&fit=crop";
-                            }}
-                          />
-                        ) : (
-                          <div className="w-full h-52 bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center">
-                            <Home className="w-12 h-12 text-slate-400" />
-                          </div>
-                        )}
-                        <div className="absolute top-3 left-3 bg-accent text-primary px-3 py-1 rounded-full text-sm font-semibold">
-                          {getTypeLabel(property.propertyType)}
-                        </div>
-                        {property.daysOnMarket && (
-                          <div className="absolute top-3 right-3 bg-black/60 text-white px-2 py-1 rounded-full text-xs">
-                            {property.daysOnMarket}d on market
-                          </div>
-                        )}
-                      </div>
-                      <CardContent className="p-5">
-                        <h3 className="font-bold text-lg mb-1 line-clamp-1">{property.title}</h3>
-                        <div className="flex items-center gap-2 text-muted-foreground mb-3">
-                          <MapPin className="w-4 h-4 flex-shrink-0" />
-                          <span className="text-sm line-clamp-1">
-                            {property.city && property.state
-                              ? `${property.city}, ${property.state}`
-                              : property.address || 'Location not available'}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-4 mb-3 text-sm text-muted-foreground">
-                          {formatSize(property) && (
-                            <div className="flex items-center gap-1">
-                              <Maximize2 className="w-3.5 h-3.5" />
-                              <span>{formatSize(property)}</span>
+                  return (
+                    <Card key={plot._id} className="overflow-hidden border border-slate-200 bg-white">
+                      <CardContent className="p-0">
+                        <div className="grid md:grid-cols-[270px_1fr]">
+                          <div className="relative min-h-[250px] bg-gradient-to-br from-slate-800 to-slate-900 flex flex-col justify-between p-4">
+                            <span className="inline-flex w-fit rounded-full bg-amber-400/20 px-2 py-1 text-xs font-semibold text-amber-300 uppercase">
+                              {plot.plotType}
+                            </span>
+                            <div>
+                              <p className="text-sm text-muted-foreground">Posted: {new Date(plot.createdAt).toLocaleDateString()}</p>
+                              <p className="text-3xl font-bold mt-1 text-amber-300">Rs {plot.priceLakhs} L</p>
                             </div>
-                          )}
-                          {property.latitude && property.longitude && (
-                            <div className="flex items-center gap-1">
-                              <MapPin className="w-3.5 h-3.5" />
-                              <span>GPS ✓</span>
-                            </div>
-                          )}
-                        </div>
+                          </div>
 
-                        <div className="flex justify-between items-center pt-2 border-t">
-                          <div>
-                            <p className="text-2xl font-bold text-accent">{formatPrice(property)}</p>
-                            {property.pricePerSqft && (
-                              <p className="text-xs text-muted-foreground">${property.pricePerSqft}/sqft</p>
+                          <div className="p-4 md:p-5">
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <Link to={`/plots/${plot._id}`} className="text-xl md:text-2xl font-bold line-clamp-2 hover:text-amber-300 transition-colors">
+                                  {plot.title}
+                                </Link>
+                                <p className="text-muted-foreground mt-1 flex items-center gap-2 text-sm">
+                                  <MapPin className="w-4 h-4" />
+                                  {plot.locality}, {plot.district}
+                                </p>
+                              </div>
+                              <div className="flex gap-2">
+                                <button
+                                  className={`w-10 h-10 rounded-full border flex items-center justify-center ${
+                                    shortlisted
+                                      ? "border-rose-400 bg-rose-500/10 text-rose-300"
+                                      : "border-slate-200 text-slate-700"
+                                  }`}
+                                  onClick={() => toggleShortlist(plot._id)}
+                                  title={shortlisted ? "Remove shortlist" : "Add shortlist"}
+                                >
+                                  {shortlisted ? <HeartOff className="w-5 h-5" /> : <Heart className="w-5 h-5" />}
+                                </button>
+                                <button
+                                  className={`w-10 h-10 rounded-full border flex items-center justify-center ${
+                                    inCompare
+                                      ? "border-sky-400 bg-sky-500/10 text-sky-300"
+                                      : "border-slate-200 text-slate-700"
+                                  }`}
+                                  onClick={() => toggleCompare(plot._id)}
+                                  title={inCompare ? "Remove compare" : "Add compare"}
+                                >
+                                  <Scale className="w-5 h-5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4 text-sm border-y border-slate-200 py-3">
+                              <div>
+                                <p className="text-muted-foreground">Area</p>
+                                <p className="font-semibold">{plot.sizeSqft} sqft</p>
+                              </div>
+                              <div>
+                                <p className="text-muted-foreground">Facing</p>
+                                <p className="font-semibold">{plot.facing}</p>
+                              </div>
+                              <div>
+                                <p className="text-muted-foreground">Approval</p>
+                                <p className="font-semibold">{plot.approvalType}</p>
+                              </div>
+                              <div>
+                                <p className="text-muted-foreground">Possession</p>
+                                <p className="font-semibold">{possessionLabel[plot.possessionStatus]}</p>
+                              </div>
+                            </div>
+
+                            <p className="text-sm text-slate-700 mt-3 line-clamp-2">
+                              {plot.description || `${plot.locality} in ${plot.district} with verified seller details.`}
+                            </p>
+
+                            <div className="flex flex-wrap gap-2 mt-3">
+                              {(plot.amenities || []).slice(0, 5).map((tag) => (
+                                <span key={tag} className="text-xs bg-slate-100 border border-slate-200 px-2 py-1 rounded-full text-slate-700">
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+
+                            <div className="mt-4 flex flex-wrap gap-2 justify-end">
+                              <Button variant="outline" className="border-slate-200 text-foreground" asChild>
+                                <Link to={`/plots/${plot._id}`}>View Details</Link>
+                              </Button>
+                              <Button variant="outline" className="border-slate-200 text-foreground" onClick={() => gateForContact(plot.sellerPhone)}>
+                                View Number
+                              </Button>
+                              <Button
+                                variant="outline"
+                                className="border-slate-200 text-foreground"
+                                onClick={() => openContact(plot, "callback")}
+                              >
+                                <Phone className="w-4 h-4 mr-2" /> Request Callback
+                              </Button>
+                              <Button
+                                className="bg-amber-400 text-slate-950 hover:bg-amber-300"
+                                onClick={() => openContact(plot, "visit")}
+                              >
+                                <CalendarCheck2 className="w-4 h-4 mr-2" /> Schedule Visit
+                              </Button>
+                            </div>
+
+                            {isContactOpen && (
+                              <div className="mt-4 rounded-xl border border-slate-200 bg-[#f4f4f4] p-4 space-y-3">
+                                <p className="text-sm font-semibold text-amber-300">
+                                  {contactType === "visit" ? "Schedule Site Visit" : "Request Callback"}
+                                </p>
+                                <div className="grid md:grid-cols-2 gap-2">
+                                  <Input
+                                    placeholder="Your Name"
+                                    value={contactDraft.name}
+                                    onChange={(e) => setContactDraft((prev) => ({ ...prev, name: e.target.value }))}
+                                    className="border-slate-200 bg-white text-foreground"
+                                  />
+                                  <Input
+                                    placeholder="Email"
+                                    value={contactDraft.email}
+                                    onChange={(e) => setContactDraft((prev) => ({ ...prev, email: e.target.value }))}
+                                    className="border-slate-200 bg-white text-foreground"
+                                  />
+                                  <Input
+                                    placeholder="Phone"
+                                    value={contactDraft.phone}
+                                    onChange={(e) => setContactDraft((prev) => ({ ...prev, phone: e.target.value }))}
+                                    className="border-slate-200 bg-white text-foreground md:col-span-2"
+                                  />
+                                  <Input
+                                    placeholder="Message"
+                                    value={contactDraft.message}
+                                    onChange={(e) => setContactDraft((prev) => ({ ...prev, message: e.target.value }))}
+                                    className="border-slate-200 bg-white text-foreground md:col-span-2"
+                                  />
+                                </div>
+                                <div className="flex gap-2 justify-end">
+                                  <Button
+                                    variant="outline"
+                                    className="border-slate-200 text-foreground"
+                                    onClick={() => setActiveContactId(null)}
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <Button
+                                    className="bg-amber-400 text-slate-950 hover:bg-amber-300"
+                                    disabled={isSubmittingContact}
+                                    onClick={submitLead}
+                                  >
+                                    {isSubmittingContact ? "Submitting..." : "Submit Request"}
+                                  </Button>
+                                </div>
+                              </div>
                             )}
                           </div>
-                          {property.detailUrl ? (
-                            <a href={property.detailUrl} target="_blank" rel="noopener noreferrer">
-                              <Button size="sm" className="btn-gold">View Details</Button>
-                            </a>
-                          ) : (
-                            <Button size="sm" className="btn-gold">View Details</Button>
-                          )}
                         </div>
                       </CardContent>
                     </Card>
-                  </motion.div>
-                ))}
-              </div>
+                  );
+                })}
 
-              {/* Pagination */}
-              {totalPages > 1 && (
-                <div className="flex justify-center items-center gap-4 mt-10">
-                  <Button
-                    variant="outline"
-                    disabled={currentPage <= 1}
-                    onClick={() => loadProperties(currentPage - 1)}
-                  >
-                    Previous
-                  </Button>
-                  <span className="text-muted-foreground">
-                    Page {currentPage} of {totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    disabled={currentPage >= totalPages}
-                    onClick={() => loadProperties(currentPage + 1)}
-                  >
-                    Next
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
+                {results.length === 0 && (
+                  <Card className="bg-white border-slate-200">
+                    <CardContent className="py-16 text-center">
+                      <p className="text-2xl font-semibold">No plots found</p>
+                      <p className="text-muted-foreground mt-1">Adjust filters or add listings from Sell page.</p>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {results.length > PAGE_SIZE && (
+                  <div className="flex items-center justify-center gap-2 pt-2">
+                    <Button
+                      variant="outline"
+                      className="border-slate-200 text-foreground"
+                      disabled={page <= 1}
+                      onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <p className="text-sm text-muted-foreground">Page {page} of {totalPages}</p>
+                    <Button
+                      variant="outline"
+                      className="border-slate-200 text-foreground"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </main>
         </div>
       </section>
 
@@ -380,3 +792,4 @@ const BuyPage = () => {
 };
 
 export default BuyPage;
+

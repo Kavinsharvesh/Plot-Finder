@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, User, Phone, ArrowLeft, Loader2 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,9 @@ const LoginPage = () => {
   });
   const { toast } = useToast();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectTo = searchParams.get("redirect") || "/";
+  const intent = searchParams.get("intent");
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,8 +36,13 @@ const LoginPage = () => {
     setIsLoading(true);
     try {
       const result = await loginUser(loginData);
-      toast({ title: "Welcome back!", description: `Logged in as ${result.name}` });
-      navigate("/");
+      toast({
+        title: "Welcome back!",
+        description: intent === "plot-view"
+          ? "Login successful. Opening your selected plot."
+          : `Logged in as ${result.name}`,
+      });
+      navigate(redirectTo);
     } catch (error: any) {
       toast({ title: "Login Failed", description: error.message, variant: "destructive" });
     } finally {
@@ -65,7 +73,7 @@ const LoginPage = () => {
         password: signupData.password,
       });
       toast({ title: "Account Created!", description: `Welcome, ${result.name}! You are now logged in.` });
-      navigate("/");
+      navigate(redirectTo);
     } catch (error: any) {
       toast({ title: "Signup Failed", description: error.message, variant: "destructive" });
     } finally {

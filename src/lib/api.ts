@@ -11,7 +11,12 @@ export const getStoredToken = (): string | null => {
 
 export const getStoredUser = () => {
     const user = localStorage.getItem('plotsfinder_user');
-    return user ? JSON.parse(user) : null;
+    if (!user) return null;
+    try {
+        return JSON.parse(user);
+    } catch {
+        return null;
+    }
 };
 
 export const storeAuth = (data: { token: string; _id: string; name: string; email: string; phone?: string }) => {
@@ -28,6 +33,8 @@ export const clearAuth = () => {
     localStorage.removeItem('plotsfinder_token');
     localStorage.removeItem('plotsfinder_user');
 };
+
+export const isAuthenticated = (): boolean => Boolean(getStoredToken());
 
 const authHeaders = (): HeadersInit => {
     const token = getStoredToken();
@@ -195,16 +202,52 @@ export const fetchPlots = async (region?: string) => {
     return json;
 };
 
+export interface TNPlotApiItem {
+    _id?: string;
+    city: string;
+    area: string;
+    price: number;
+    area_sqft: number;
+    lat: number;
+    lng: number;
+    source?: string;
+}
+
+export const fetchTNPlots = async (city: string): Promise<TNPlotApiItem[]> => {
+    const res = await fetch(`${API_BASE}/tn-plots?city=${encodeURIComponent(city)}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || json.message || 'Failed to fetch Tamil Nadu plots');
+    return Array.isArray(json) ? json : [];
+};
+
 // ─── Listings API (Sell page) ────────────────────────────
 
 export const createListing = async (data: {
     title: string;
     location: string;
+    latitude?: number;
+    longitude?: number;
+    imageUrl?: string;
+    locality: string;
     district: string;
     plotType: string;
     size: string;
+    sizeSqft: number;
+    sizeCent?: number;
     price: string;
+    priceLakhs: number;
+    isNegotiable: boolean;
+    facing: string;
+    approvalType: string;
+    ownershipType: "owner" | "agent" | "builder";
+    roadWidthFt?: number;
+    possessionStatus: "ready_to_register" | "ready_to_construct" | "under_development";
+    landmark?: string;
+    amenities: string[];
     description: string;
+    sellerName: string;
+    sellerPhone: string;
+    sellerEmail?: string;
 }) => {
     const user = getStoredUser();
     const res = await fetch(`${API_BASE}/listings`, {
@@ -217,10 +260,38 @@ export const createListing = async (data: {
     return json;
 };
 
-export const fetchListings = async () => {
-    const res = await fetch(`${API_BASE}/listings`);
+export const fetchListings = async (params: {
+    status?: "pending" | "approved" | "rejected";
+    district?: string;
+    q?: string;
+    page?: number;
+    limit?: number;
+} = {}) => {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== "") searchParams.set(key, String(value));
+    });
+
+    const suffix = searchParams.toString() ? `?${searchParams.toString()}` : "";
+    const res = await fetch(`${API_BASE}/listings${suffix}`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch listings');
+    return Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
+};
+
+export const fetchListingById = async (id: string) => {
+    const res = await fetch(`${API_BASE}/listings/${id}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch listing');
+    return json;
+};
+
+export const fetchMyListings = async () => {
+    const res = await fetch(`${API_BASE}/listings/my-listings`, {
+        headers: authHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch your listings');
     return json;
 };
 

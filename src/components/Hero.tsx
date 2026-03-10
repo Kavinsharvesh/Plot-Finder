@@ -24,7 +24,7 @@ import heroBg from "@/assets/hero-bg.jpg";
 
 const Hero = () => {
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCity, setSelectedCity] = useState("chennai");
+  const [selectedCity, setSelectedCity] = useState("Chennai");
   const [isLocating, setIsLocating] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [budgetRange, setBudgetRange] = useState([10, 100]); // In Lakhs
@@ -34,11 +34,13 @@ const Hero = () => {
   const navigate = useNavigate();
 
   const handleSearch = () => {
-    if (searchQuery.trim()) {
-      navigate(`/map?city=${encodeURIComponent(searchQuery.trim())}`);
-    } else {
-      navigate(`/map?city=${selectedCity}`);
-    }
+    const params = new URLSearchParams();
+    if (searchQuery.trim()) params.set("q", searchQuery.trim());
+    params.set("district", selectedCity);
+    params.set("min", String(budgetRange[0]));
+    params.set("max", String(budgetRange[1]));
+    if (plotType && plotType !== "mixed") params.set("type", plotType);
+    navigate(`/buy?${params.toString()}`);
   };
 
   // Geolocation handler
@@ -154,44 +156,44 @@ const Hero = () => {
   }, []);
 
   const districts = [
-    { value: "ariyalur", label: "Ariyalur" },
-    { value: "chengalpattu", label: "Chengalpattu" },
-    { value: "chennai", label: "Chennai" },
-    { value: "coimbatore", label: "Coimbatore" },
-    { value: "cuddalore", label: "Cuddalore" },
-    { value: "dharmapuri", label: "Dharmapuri" },
-    { value: "dindigul", label: "Dindigul" },
-    { value: "erode", label: "Erode" },
-    { value: "kallakurichi", label: "Kallakurichi" },
-    { value: "kanchipuram", label: "Kanchipuram" },
-    { value: "kanniyakumari", label: "Kanniyakumari" },
-    { value: "karur", label: "Karur" },
-    { value: "krishnagiri", label: "Krishnagiri" },
-    { value: "madurai", label: "Madurai" },
-    { value: "mayiladuthurai", label: "Mayiladuthurai" },
-    { value: "nagapattinam", label: "Nagapattinam" },
-    { value: "namakkal", label: "Namakkal" },
-    { value: "nilgiris", label: "Nilgiris" },
-    { value: "perambalur", label: "Perambalur" },
-    { value: "pudukkottai", label: "Pudukkottai" },
-    { value: "ramanathapuram", label: "Ramanathapuram" },
-    { value: "ranipet", label: "Ranipet" },
-    { value: "salem", label: "Salem" },
-    { value: "sivagangai", label: "Sivagangai" },
-    { value: "tenkasi", label: "Tenkasi" },
-    { value: "thanjavur", label: "Thanjavur" },
-    { value: "theni", label: "Theni" },
-    { value: "thoothukudi", label: "Thoothukudi" },
-    { value: "tiruchirappalli", label: "Tiruchirappalli" },
-    { value: "tirunelveli", label: "Tirunelveli" },
-    { value: "tirupathur", label: "Tirupathur" },
-    { value: "tiruppur", label: "Tiruppur" },
-    { value: "tiruvallur", label: "Tiruvallur" },
-    { value: "tiruvannamalai", label: "Tiruvannamalai" },
-    { value: "tiruvarur", label: "Tiruvarur" },
-    { value: "vellore", label: "Vellore" },
-    { value: "viluppuram", label: "Viluppuram" },
-    { value: "virudhunagar", label: "Virudhunagar" },
+    { value: "Ariyalur", label: "Ariyalur" },
+    { value: "Chengalpattu", label: "Chengalpattu" },
+    { value: "Chennai", label: "Chennai" },
+    { value: "Coimbatore", label: "Coimbatore" },
+    { value: "Cuddalore", label: "Cuddalore" },
+    { value: "Dharmapuri", label: "Dharmapuri" },
+    { value: "Dindigul", label: "Dindigul" },
+    { value: "Erode", label: "Erode" },
+    { value: "Kallakurichi", label: "Kallakurichi" },
+    { value: "Kanchipuram", label: "Kanchipuram" },
+    { value: "Kanniyakumari", label: "Kanniyakumari" },
+    { value: "Karur", label: "Karur" },
+    { value: "Krishnagiri", label: "Krishnagiri" },
+    { value: "Madurai", label: "Madurai" },
+    { value: "Mayiladuthurai", label: "Mayiladuthurai" },
+    { value: "Nagapattinam", label: "Nagapattinam" },
+    { value: "Namakkal", label: "Namakkal" },
+    { value: "Nilgiris", label: "Nilgiris" },
+    { value: "Perambalur", label: "Perambalur" },
+    { value: "Pudukkottai", label: "Pudukkottai" },
+    { value: "Ramanathapuram", label: "Ramanathapuram" },
+    { value: "Ranipet", label: "Ranipet" },
+    { value: "Salem", label: "Salem" },
+    { value: "Sivagangai", label: "Sivagangai" },
+    { value: "Tenkasi", label: "Tenkasi" },
+    { value: "Thanjavur", label: "Thanjavur" },
+    { value: "Theni", label: "Theni" },
+    { value: "Thoothukudi", label: "Thoothukudi" },
+    { value: "Tiruchirappalli", label: "Tiruchirappalli" },
+    { value: "Tirunelveli", label: "Tirunelveli" },
+    { value: "Tirupathur", label: "Tirupathur" },
+    { value: "Tiruppur", label: "Tiruppur" },
+    { value: "Tiruvallur", label: "Tiruvallur" },
+    { value: "Tiruvannamalai", label: "Tiruvannamalai" },
+    { value: "Tiruvarur", label: "Tiruvarur" },
+    { value: "Vellore", label: "Vellore" },
+    { value: "Viluppuram", label: "Viluppuram" },
+    { value: "Virudhunagar", label: "Virudhunagar" },
   ];
 
   const plotSizeOptions = [

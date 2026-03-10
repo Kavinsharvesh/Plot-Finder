@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+﻿import { useState, useRef } from "react";
 import { motion, useInView, AnimatePresence } from "framer-motion";
 import {
   Wallet, BarChart3, Scale, Building2,
@@ -109,7 +109,7 @@ const Services = () => {
   const currentServices = servicesByTab[tabs[activeTab] as keyof typeof servicesByTab];
 
   return (
-    <section id="services" className="py-20 md:py-28 bg-slate-50 relative overflow-hidden">
+    <section id="services" className="py-20 md:py-28 bg-white relative overflow-hidden">
       {/* Decorative */}
       <div className="absolute top-0 right-0 w-[500px] h-[500px] rounded-full bg-accent/3 blur-3xl" />
       <div className="absolute bottom-0 left-0 w-96 h-96 rounded-full bg-primary/3 blur-3xl" />
@@ -127,8 +127,8 @@ const Services = () => {
             <Sparkles className="w-3.5 h-3.5" />
             Our Services
           </div>
-          <h2 className="section-title mb-4">Everything You Need at One Place</h2>
-          <p className="section-subtitle mx-auto">
+          <h2 className="section-title mb-4 text-foreground">Everything You Need at One Place</h2>
+          <p className="section-subtitle mx-auto text-muted-foreground">
             From plot discovery to financing, we provide comprehensive solutions for all your land investment needs
           </p>
           <div className="section-divider mt-6" />
@@ -146,15 +146,15 @@ const Services = () => {
               key={tab}
               onClick={() => setActiveTab(index)}
               className={`relative px-6 py-3 rounded-xl font-semibold text-sm transition-all duration-300 ${activeTab === index
-                  ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
-                  : "bg-white text-foreground hover:bg-white hover:shadow-md border border-transparent hover:border-slate-200"
+                  ? "bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20"
+                  : "bg-[#f4f4f4] text-slate-700 hover:bg-[#f4f4f4] hover:shadow-md border border-slate-200 hover:border-slate-200"
                 }`}
             >
               {tab}
               {activeTab === index && (
                 <motion.div
                   layoutId="activeServiceTab"
-                  className="absolute inset-0 bg-primary rounded-xl -z-10"
+                  className="absolute inset-0 bg-amber-400 rounded-xl -z-10"
                   transition={{ type: "spring", stiffness: 400, damping: 30 }}
                 />
               )}
@@ -178,12 +178,12 @@ const Services = () => {
                 initial={{ opacity: 0, y: 30 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.4, delay: index * 0.08 }}
-                className="service-card group bg-white"
+                className="service-card group bg-[#f4f4f4] border border-slate-200"
               >
                 <div className="feature-icon mx-auto group-hover:scale-110 group-hover:shadow-gold transition-all duration-500">
                   <service.icon className="w-7 h-7 text-primary" />
                 </div>
-                <h3 className="font-bold text-lg mb-3 group-hover:text-accent transition-colors duration-300">{service.title}</h3>
+                <h3 className="font-bold text-lg mb-3 text-foreground group-hover:text-accent transition-colors duration-300">{service.title}</h3>
                 <p className="text-muted-foreground text-sm leading-relaxed">{service.description}</p>
               </motion.div>
             ))}
@@ -195,3 +195,4 @@ const Services = () => {
 };
 
 export default Services;
+

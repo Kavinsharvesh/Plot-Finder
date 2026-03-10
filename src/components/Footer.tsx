@@ -13,8 +13,8 @@ const Footer = () => {
       { label: "Contact", href: "#" },
     ],
     buyers: [
-      { label: "Browse Plots", href: "/map" },
-      { label: "Search by Location", href: "/map" },
+      { label: "Browse Plots", href: "/buy" },
+      { label: "Search by Location", href: "/buy" },
       { label: "Investment Guide", href: "#" },
       { label: "Legal Assistance", href: "#services" },
     ],

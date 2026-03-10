@@ -1,13 +1,32 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X, MapPin, ChevronRight } from "lucide-react";
+import { Menu, X, MapPin, ChevronRight, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { clearAuth, getStoredUser } from "@/lib/api";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [userName, setUserName] = useState<string | null>(null);
   const location = useLocation();
+
+  useEffect(() => {
+    const syncUser = () => {
+      const user = getStoredUser();
+      setUserName(user?.name || null);
+    };
+    syncUser();
+    window.addEventListener("storage", syncUser);
+    return () => window.removeEventListener("storage", syncUser);
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -19,12 +38,17 @@ const Header = () => {
 
   const navItems = [
     { label: "Buy", href: "/buy" },
+    { label: "Map", href: "/map" },
     { label: "Sell", href: "/sell" },
     { label: "Services", href: "/services" },
     { label: "Resources", href: "/resources" },
   ];
 
   const isActive = (href: string) => location.pathname === href;
+  const handleLogout = () => {
+    clearAuth();
+    setUserName(null);
+  };
 
   return (
     <motion.header
@@ -40,7 +64,8 @@ const Header = () => {
       <div className="container-custom">
         <div className="flex items-center justify-between h-16 md:h-20">
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-3 group">
+          <div className="flex items-center gap-4">
+            <Link to="/" className="flex items-center gap-3 group">
             <motion.div
               whileHover={{ rotate: [0, -10, 10, 0], scale: 1.05 }}
               transition={{ duration: 0.5 }}
@@ -56,7 +81,21 @@ const Header = () => {
                 Premium Land Marketplace
               </span>
             </div>
-          </Link>
+            </Link>
+            <div className="hidden lg:block w-40">
+              <Select defaultValue="coimbatore">
+                <SelectTrigger className="h-9 bg-white/5 border-white/20 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="chennai">Chennai</SelectItem>
+                  <SelectItem value="coimbatore">Coimbatore</SelectItem>
+                  <SelectItem value="madurai">Madurai</SelectItem>
+                  <SelectItem value="trichy">Tiruchirappalli</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
 
           {/* Desktop Navigation */}
           <nav className="hidden lg:flex items-center gap-1">
@@ -94,22 +133,39 @@ const Header = () => {
             <Link to="/advertise">
               <Button
                 variant="ghost"
-                className="text-white/80 hover:text-white hover:bg-white/10 font-medium text-sm"
+                className="text-white/80 hover:text-white hover:bg-white/10 font-medium text-sm border border-accent/70"
               >
                 Advertise
               </Button>
             </Link>
+            <Button variant="ghost" className="text-accent hover:bg-accent/10 font-medium text-sm border border-accent/70">
+              Data Intelligence
+            </Button>
             <Link to="/sell">
               <Button className="bg-white/10 text-white hover:bg-white/20 border border-white/20 font-medium text-sm backdrop-blur-sm">
                 Sell Plot
               </Button>
             </Link>
-            <Link to="/login">
-              <Button className="bg-accent text-primary hover:bg-accent/90 font-semibold text-sm shadow-gold">
-                Login
-                <ChevronRight className="w-4 h-4 ml-1" />
-              </Button>
-            </Link>
+            {userName ? (
+              <>
+                <div className="px-3 py-2 text-xs rounded-lg bg-white/10 text-white/90">
+                  Hello, {userName}
+                </div>
+                <Button
+                  onClick={handleLogout}
+                  className="bg-accent text-primary hover:bg-accent/90 font-semibold text-sm shadow-gold"
+                >
+                  Logout
+                </Button>
+              </>
+            ) : (
+              <Link to="/login">
+                <Button className="bg-accent text-primary hover:bg-accent/90 font-semibold text-sm shadow-gold">
+                  Login
+                  <ChevronRight className="w-4 h-4 ml-1" />
+                </Button>
+              </Link>
+            )}
           </div>
 
           {/* Mobile Menu Toggle */}
@@ -166,11 +222,23 @@ const Header = () => {
                     Sell Plot
                   </Button>
                 </Link>
-                <Link to="/login" onClick={() => setIsMenuOpen(false)}>
-                  <Button className="w-full bg-accent text-primary font-semibold hover:bg-accent/90 shadow-gold">
-                    Login
+                {userName ? (
+                  <Button
+                    className="w-full bg-accent text-primary font-semibold hover:bg-accent/90 shadow-gold"
+                    onClick={() => {
+                      handleLogout();
+                      setIsMenuOpen(false);
+                    }}
+                  >
+                    Logout
                   </Button>
-                </Link>
+                ) : (
+                  <Link to="/login" onClick={() => setIsMenuOpen(false)}>
+                    <Button className="w-full bg-accent text-primary font-semibold hover:bg-accent/90 shadow-gold">
+                      Login
+                    </Button>
+                  </Link>
+                )}
               </div>
             </div>
           </motion.div>

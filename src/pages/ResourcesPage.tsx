@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+﻿import { motion } from "framer-motion";
 import { BookOpen, FileText, Calculator, Video, Download, ExternalLink, TrendingUp, HelpCircle } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -28,7 +28,7 @@ const faqs = [
 
 const ResourcesPage = () => {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-[#f4f4f4] text-foreground">
       <Header />
       
       {/* Hero Section */}
@@ -50,7 +50,7 @@ const ResourcesPage = () => {
       </section>
 
       {/* Tabs Section */}
-      <section className="py-12">
+      <section className="py-12 bg-[#f4f4f4]">
         <div className="container-custom">
           <Tabs defaultValue="guides" className="w-full">
             <TabsList className="grid w-full max-w-md mx-auto grid-cols-3 mb-12">
@@ -78,7 +78,7 @@ const ResourcesPage = () => {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: index * 0.1 }}
                   >
-                    <Card className="hover:shadow-lg transition-all duration-300 cursor-pointer group">
+                    <Card className="hover:shadow-lg transition-all duration-300 cursor-pointer group bg-white border-slate-200">
                       <CardContent className="p-6">
                         <div className="flex items-start justify-between">
                           <div className="flex-1">
@@ -116,7 +116,7 @@ const ResourcesPage = () => {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: index * 0.1 }}
                   >
-                    <Card className="text-center hover:shadow-xl transition-all duration-300 cursor-pointer group border-2 hover:border-accent/30">
+                    <Card className="text-center hover:shadow-xl transition-all duration-300 cursor-pointer group border border-slate-200 bg-white hover:border-accent/40">
                       <CardContent className="p-8">
                         <div className="w-16 h-16 rounded-2xl bg-accent/10 flex items-center justify-center mx-auto mb-4 group-hover:bg-accent/20 transition-colors">
                           <tool.icon className="w-8 h-8 text-accent" />
@@ -141,7 +141,7 @@ const ResourcesPage = () => {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: index * 0.1 }}
                   >
-                    <Card className="hover:shadow-md transition-all duration-300">
+                    <Card className="hover:shadow-md transition-all duration-300 bg-white border-slate-200">
                       <CardContent className="p-6">
                         <h3 className="text-lg font-bold mb-3 flex items-start gap-3">
                           <HelpCircle className="w-5 h-5 text-accent flex-shrink-0 mt-0.5" />
@@ -159,7 +159,7 @@ const ResourcesPage = () => {
       </section>
 
       {/* Video Section */}
-      <section className="py-16 bg-slate-50">
+      <section className="py-16 bg-white">
         <div className="container-custom">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -180,8 +180,8 @@ const ResourcesPage = () => {
                 viewport={{ once: true }}
                 transition={{ delay: index * 0.1 }}
               >
-                <Card className="overflow-hidden group cursor-pointer">
-                  <div className="relative h-48 bg-slate-200 flex items-center justify-center">
+                <Card className="overflow-hidden group cursor-pointer bg-white border-slate-200">
+                  <div className="relative h-48 bg-slate-100 flex items-center justify-center">
                     <div className="w-16 h-16 rounded-full bg-accent flex items-center justify-center group-hover:scale-110 transition-transform">
                       <Video className="w-8 h-8 text-primary" />
                     </div>
@@ -203,3 +203,5 @@ const ResourcesPage = () => {
 };
 
 export default ResourcesPage;
+
+

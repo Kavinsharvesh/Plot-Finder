@@ -22,16 +22,60 @@ router.get('/my-listings', protect, async (req, res) => {
 // POST /api/listings — create a new sell listing
 router.post('/', protect, async (req, res) => {
     try {
-        const { title, location, district, plotType, size, price, description } = req.body;
+        const {
+            title,
+            location,
+            latitude,
+            longitude,
+            imageUrl,
+            locality,
+            district,
+            plotType,
+            size,
+            sizeSqft,
+            sizeCent,
+            price,
+            priceLakhs,
+            isNegotiable,
+            facing,
+            approvalType,
+            ownershipType,
+            roadWidthFt,
+            possessionStatus,
+            landmark,
+            amenities,
+            description,
+            sellerName,
+            sellerPhone,
+            sellerEmail,
+        } = req.body;
 
         const listing = await Listing.create({
             title,
             location,
+            latitude,
+            longitude,
+            imageUrl,
+            locality,
             district,
             plotType,
             size,
+            sizeSqft,
+            sizeCent,
             price,
+            priceLakhs,
+            isNegotiable,
+            facing,
+            approvalType,
+            ownershipType,
+            roadWidthFt,
+            possessionStatus,
+            landmark,
+            amenities,
             description,
+            sellerName,
+            sellerPhone,
+            sellerEmail,
             userId: req.user._id,
         });
 
@@ -52,11 +96,20 @@ router.post('/', protect, async (req, res) => {
 // GET /api/listings — list all listings with pagination
 router.get('/', async (req, res) => {
     try {
-        const { status, district, page, limit } = req.query;
+        const { status, district, q, page, limit } = req.query;
         const filter = {};
 
         if (status) filter.status = status;
         if (district) filter.district = { $regex: district, $options: 'i' };
+        if (q) {
+            const regex = { $regex: q, $options: 'i' };
+            filter.$or = [
+                { title: regex },
+                { locality: regex },
+                { district: regex },
+                { location: regex },
+            ];
+        }
 
         const result = await paginate(Listing, filter, {
             page,

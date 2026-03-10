@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+﻿import { motion } from "framer-motion";
 import { Megaphone, Target, BarChart3, Users, Star, CheckCircle, ArrowRight, Zap } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 const plans = [
   {
     name: "Basic",
-    price: "₹2,999",
+    price: "Rs 2,999",
     period: "/month",
     description: "Perfect for individual sellers",
     features: ["5 Property Listings", "Basic Analytics", "Email Support", "30 Days Visibility"],
@@ -16,7 +16,7 @@ const plans = [
   },
   {
     name: "Professional",
-    price: "₹7,999",
+    price: "Rs 7,999",
     period: "/month",
     description: "Best for real estate agents",
     features: ["25 Property Listings", "Advanced Analytics", "Priority Support", "Featured Listings", "Social Media Promotion", "90 Days Visibility"],
@@ -24,7 +24,7 @@ const plans = [
   },
   {
     name: "Enterprise",
-    price: "₹19,999",
+    price: "Rs 19,999",
     period: "/month",
     description: "For builders & developers",
     features: ["Unlimited Listings", "Custom Dashboard", "Dedicated Manager", "Homepage Banner", "Lead Management", "365 Days Visibility"],
@@ -41,7 +41,7 @@ const benefits = [
 
 const AdvertisePage = () => {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-[#f4f4f4] text-foreground">
       <Header />
       
       {/* Hero Section */}
@@ -71,7 +71,7 @@ const AdvertisePage = () => {
       </section>
 
       {/* Benefits Section */}
-      <section className="py-16">
+      <section className="py-16 bg-[#f4f4f4]">
         <div className="container-custom">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -94,7 +94,7 @@ const AdvertisePage = () => {
                 viewport={{ once: true }}
                 transition={{ delay: index * 0.1 }}
               >
-                <Card className="text-center h-full hover:shadow-lg transition-all duration-300">
+                <Card className="text-center h-full hover:shadow-lg transition-all duration-300 bg-white border-slate-200">
                   <CardContent className="pt-8 pb-6">
                     <div className="w-14 h-14 rounded-xl bg-accent/10 flex items-center justify-center mx-auto mb-4">
                       <benefit.icon className="w-7 h-7 text-accent" />
@@ -110,7 +110,7 @@ const AdvertisePage = () => {
       </section>
 
       {/* Pricing Section */}
-      <section className="py-16 bg-slate-50">
+      <section className="py-16 bg-white">
         <div className="container-custom">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -133,7 +133,7 @@ const AdvertisePage = () => {
                 viewport={{ once: true }}
                 transition={{ delay: index * 0.1 }}
               >
-                <Card className={`h-full relative ${plan.popular ? "border-2 border-accent shadow-xl" : ""}`}>
+                <Card className={`h-full relative bg-[#f4f4f4] border-slate-200 ${plan.popular ? "border-2 border-accent shadow-xl" : ""}`}>
                   {plan.popular && (
                     <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-4 py-1 bg-accent text-primary text-sm font-bold rounded-full flex items-center gap-1">
                       <Star className="w-4 h-4" />
@@ -201,3 +201,5 @@ const AdvertisePage = () => {
 };
 
 export default AdvertisePage;
+
+

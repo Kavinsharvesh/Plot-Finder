@@ -1,7 +1,7 @@
-import { useEffect, useState, useRef } from "react";
+﻿import { useEffect, useState, useRef } from "react";
 import { motion, useInView } from "framer-motion";
-import { fetchPropertyStats } from "@/lib/api";
 import { TrendingUp, Home, MapPin, Heart } from "lucide-react";
+import { tnSamplePlots } from "@/data/tnMarketplace";
 
 interface StatItemProps {
   value: number;
@@ -43,7 +43,7 @@ const StatItem = ({ value, suffix, label, delay, icon }: StatItemProps) => {
       transition={{ duration: 0.5, delay }}
       className="relative group"
     >
-      <div className="bg-white rounded-2xl p-6 md:p-8 text-center transition-all duration-500 border border-slate-100 hover:border-accent/20 hover:shadow-xl">
+      <div className="bg-white rounded-2xl p-6 md:p-8 text-center transition-all duration-500 border border-slate-200 hover:border-accent/30 hover:shadow-xl">
         {/* Icon */}
         <div className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-4 transition-all duration-500 group-hover:scale-110"
           style={{ background: "var(--gradient-gold)" }}
@@ -52,7 +52,7 @@ const StatItem = ({ value, suffix, label, delay, icon }: StatItemProps) => {
         </div>
 
         {/* Number */}
-        <div className="stat-number mb-1">
+        <div className="text-4xl md:text-5xl font-extrabold text-foreground tracking-tight mb-1">
           {count.toLocaleString()}
           <span className="text-accent">{suffix}</span>
         </div>
@@ -70,6 +70,10 @@ const StatItem = ({ value, suffix, label, delay, icon }: StatItemProps) => {
 };
 
 const Stats = () => {
+  const totalListings = tnSamplePlots.length;
+  const activeListings = tnSamplePlots.filter((item) => item.status === "active").length;
+  const districtsCovered = new Set(tnSamplePlots.map((item) => item.district)).size;
+
   const [stats, setStats] = useState([
     { value: 0, suffix: "+", label: "Properties Listed" },
     { value: 0, suffix: "+", label: "Active Listings" },
@@ -85,21 +89,13 @@ const Stats = () => {
   ];
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const data = await fetchPropertyStats();
-        setStats([
-          { value: data.totalListings || 0, suffix: "+", label: "Properties Listed" },
-          { value: data.forSale || 0, suffix: "+", label: "Active Listings" },
-          { value: data.citiesCovered || 0, suffix: "", label: "Cities Covered" },
-          { value: 98, suffix: "%", label: "Customer Satisfaction" },
-        ]);
-      } catch {
-        // Keep defaults if API unavailable
-      }
-    };
-    load();
-  }, []);
+    setStats([
+      { value: totalListings, suffix: "+", label: "Plots Listed" },
+      { value: activeListings, suffix: "+", label: "Active Listings" },
+      { value: districtsCovered, suffix: "", label: "Districts Covered" },
+      { value: 98, suffix: "%", label: "Buyer Satisfaction" },
+    ]);
+  }, [activeListings, districtsCovered, totalListings]);
 
   return (
     <section className="py-16 md:py-20 bg-gradient-to-b from-slate-50 to-white relative overflow-hidden">
@@ -125,3 +121,4 @@ const Stats = () => {
 };
 
 export default Stats;
+
