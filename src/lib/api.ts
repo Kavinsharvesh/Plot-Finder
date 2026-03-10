@@ -2,15 +2,17 @@
 // All API calls to the Express backend go through here
 
 const API_BASE = '/api';
+const AUTH_TOKEN_KEY = 'plotsfinder_token';
+const AUTH_USER_KEY = 'plotsfinder_user';
 
 // ─── Auth Helpers ────────────────────────────────────────
 
 export const getStoredToken = (): string | null => {
-    return localStorage.getItem('plotsfinder_token');
+    return sessionStorage.getItem(AUTH_TOKEN_KEY);
 };
 
 export const getStoredUser = () => {
-    const user = localStorage.getItem('plotsfinder_user');
+    const user = sessionStorage.getItem(AUTH_USER_KEY);
     if (!user) return null;
     try {
         return JSON.parse(user);
@@ -19,29 +21,41 @@ export const getStoredUser = () => {
     }
 };
 
-export const storeAuth = (data: { token: string; _id: string; name: string; email: string; phone?: string; role?: "user" | "admin" }) => {
-    localStorage.setItem('plotsfinder_token', data.token);
-    localStorage.setItem('plotsfinder_user', JSON.stringify({
+export const storeAuth = (data: { token: string; _id: string; name: string; email: string; phone?: string; role?: string; avatar?: string }) => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, data.token);
+    sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify({
         _id: data._id,
         name: data.name,
         email: data.email,
         phone: data.phone,
-        role: data.role || "user",
+        role: data.role || 'user',
+        avatar: data.avatar || '',
     }));
+    // Remove legacy shared storage keys so auth stays isolated per tab.
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_USER_KEY);
 };
 
 export const clearAuth = () => {
-    localStorage.removeItem('plotsfinder_token');
-    localStorage.removeItem('plotsfinder_user');
+    sessionStorage.removeItem(AUTH_TOKEN_KEY);
+    sessionStorage.removeItem(AUTH_USER_KEY);
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_USER_KEY);
 };
 
 export const isAuthenticated = (): boolean => Boolean(getStoredToken());
+export const isAdmin = (): boolean => getStoredUser()?.role === 'admin';
 
 const authHeaders = (json = true): HeadersInit => {
     const token = getStoredToken();
     if (json) {
         return token ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } : { 'Content-Type': 'application/json' };
     }
+    return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+const authHeadersNoContent = (): HeadersInit => {
+    const token = getStoredToken();
     return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
@@ -52,6 +66,7 @@ export const registerUser = async (data: {
     email: string;
     phone: string;
     password: string;
+    sellerIntent?: boolean;
 }) => {
     const res = await fetch(`${API_BASE}/auth/register`, {
         method: 'POST',
@@ -64,7 +79,7 @@ export const registerUser = async (data: {
     return json;
 };
 
-export const loginUser = async (data: { email: string; password: string }) => {
+export const loginUser = async (data: { email: string; password: string; sellerIntent?: boolean }) => {
     const res = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -73,6 +88,109 @@ export const loginUser = async (data: { email: string; password: string }) => {
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Login failed');
     storeAuth(json);
+    return json;
+};
+
+export const submitSellerApplication = async (data: {
+    name: string;
+    email: string;
+    phone: string;
+    idType?: string;
+}, files: { sellerPhoto: File; governmentId: File }) => {
+    const formData = new FormData();
+    formData.append('name', data.name);
+    formData.append('email', data.email);
+    formData.append('phone', data.phone);
+    if (data.idType) formData.append('idType', data.idType);
+    formData.append('sellerPhoto', files.sellerPhoto);
+    formData.append('governmentId', files.governmentId);
+
+    const res = await fetch(`${API_BASE}/seller-applications`, {
+        method: 'POST',
+        body: formData,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to submit seller verification');
+    return json;
+};
+
+export const checkSellerEligibility = async (params: { email: string; phone: string }) => {
+    const query = new URLSearchParams({
+        email: params.email,
+        phone: params.phone,
+    });
+    const res = await fetch(`${API_BASE}/seller-applications/check?${query.toString()}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to check seller eligibility');
+    return json as { eligible: boolean; status: "pending" | "approved" | "rejected" | "not_found"; reviewNote?: string; applicationId?: string };
+};
+
+export const fetchProfile = async () => {
+    const res = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch profile');
+    return json;
+};
+
+export const updateProfile = async (data: { name?: string; email?: string; phone?: string; avatar?: string }) => {
+    const res = await fetch(`${API_BASE}/auth/me`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update profile');
+    // Update stored user
+    const current = getStoredUser();
+    if (current) {
+        storeAuth({ ...current, ...json, token: getStoredToken()! });
+    }
+    return json;
+};
+
+export const changePassword = async (data: { currentPassword: string; newPassword: string }) => {
+    const res = await fetch(`${API_BASE}/auth/me/password`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to change password');
+    return json;
+};
+
+// ─── Favorites API ───────────────────────────────────────
+
+export const toggleFavorite = async (listingId: string) => {
+    const res = await fetch(`${API_BASE}/auth/favorites/${listingId}`, {
+        method: 'POST',
+        headers: authHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to toggle favorite');
+    return json;
+};
+
+export const fetchFavorites = async () => {
+    const res = await fetch(`${API_BASE}/auth/favorites`, { headers: authHeaders() });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch favorites');
+    return json;
+};
+
+// ─── Upload API ──────────────────────────────────────────
+
+export const uploadImages = async (files: File[]): Promise<{ urls: string[] }> => {
+    const formData = new FormData();
+    files.forEach(file => formData.append('images', file));
+
+    const res = await fetch(`${API_BASE}/upload`, {
+        method: 'POST',
+        headers: authHeadersNoContent(),
+        body: formData,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to upload images');
     return json;
 };
 
@@ -217,10 +335,53 @@ export interface TNPlotApiItem {
     source?: string;
 }
 
+export interface RecommendationQuery {
+    city: string;
+    price?: number;
+    sqft?: number;
+    lat?: number;
+    lng?: number;
+    minPrice?: number;
+    maxPrice?: number;
+    minSqft?: number;
+    maxSqft?: number;
+    radiusKm?: number;
+    source?: string;
+    k?: number;
+}
+
+export interface RecommendedTNPlot extends TNPlotApiItem {
+    distance: number;
+    similarity_score: number;
+    match_score?: number;
+    geo_distance_km?: number | null;
+}
+
 export const fetchTNPlots = async (city: string): Promise<TNPlotApiItem[]> => {
     const res = await fetch(`${API_BASE}/tn-plots?city=${encodeURIComponent(city)}`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || json.message || 'Failed to fetch Tamil Nadu plots');
+    return Array.isArray(json) ? json : [];
+};
+
+export const fetchRecommendations = async (query: RecommendationQuery): Promise<RecommendedTNPlot[]> => {
+    const params = new URLSearchParams();
+    params.set("city", query.city);
+    if (query.price !== undefined) params.set("price", String(query.price));
+    if (query.sqft !== undefined) params.set("sqft", String(query.sqft));
+    if (query.lat !== undefined) params.set("lat", String(query.lat));
+    if (query.lng !== undefined) params.set("lng", String(query.lng));
+    if (query.minPrice !== undefined) params.set("minPrice", String(query.minPrice));
+    if (query.maxPrice !== undefined) params.set("maxPrice", String(query.maxPrice));
+    if (query.minSqft !== undefined) params.set("minSqft", String(query.minSqft));
+    if (query.maxSqft !== undefined) params.set("maxSqft", String(query.maxSqft));
+    if (query.radiusKm !== undefined) params.set("radiusKm", String(query.radiusKm));
+    if (query.source !== undefined) params.set("source", String(query.source));
+    if (query.k !== undefined) params.set("k", String(query.k));
+
+    const res = await fetch(`${API_BASE}/recommendations?${params.toString()}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || json.message || 'Failed to fetch recommendations');
     return Array.isArray(json) ? json : [];
 };
 
@@ -232,6 +393,7 @@ export const createListing = async (data: {
     latitude?: number;
     longitude?: number;
     imageUrl?: string;
+    images?: string[];
     locality: string;
     district: string;
     plotType: string;
@@ -270,11 +432,16 @@ export const createListing = async (data: {
     });
     formData.append('approvalDocument', files.approvalDocument);
 
-    const res = await fetch(`${API_BASE}/listings`, {
-        method: 'POST',
-        headers: authHeaders(false),
-        body: formData,
-    });
+    let res: Response;
+    try {
+        res = await fetch(`${API_BASE}/listings`, {
+            method: 'POST',
+            headers: authHeaders(false),
+            body: formData,
+        });
+    } catch {
+        throw new Error('Unable to reach backend API. Start server and verify it is running on the expected port.');
+    }
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to create listing');
     return json;
@@ -360,5 +527,164 @@ export const submitContact = async (data: {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to submit inquiry');
+    return json;
+};
+
+// ─── Admin API ───────────────────────────────────────────
+
+export interface AdminStats {
+    users: { total: number; recent: number };
+    plots: { total: number };
+    properties: { total: number };
+    listings: { total: number; pending: number; approved: number; rejected: number; recent: number };
+    contacts: { total: number; unread: number };
+    sellerApplications?: { pending: number };
+}
+
+export interface SellerApplicationAdminItem {
+    _id: string;
+    name: string;
+    email: string;
+    phone: string;
+    idType?: string;
+    sellerPhotoUrl: string;
+    governmentIdUrl: string;
+    status: "pending" | "approved" | "rejected";
+    reviewNote?: string;
+    createdAt: string;
+}
+
+export const fetchAdminStats = async (): Promise<AdminStats> => {
+    const res = await fetch(`${API_BASE}/admin/stats`, { headers: authHeaders() });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch admin stats');
+    return json;
+};
+
+export const fetchAdminUsers = async (params: { page?: number; limit?: number; role?: string; search?: string } = {}) => {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') searchParams.set(key, String(value));
+    });
+    const res = await fetch(`${API_BASE}/admin/users?${searchParams.toString()}`, { headers: authHeaders() });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch users');
+    return json;
+};
+
+export const updateAdminUser = async (id: string, data: { role?: string; isActive?: boolean }) => {
+    const res = await fetch(`${API_BASE}/admin/users/${id}`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update user');
+    return json;
+};
+
+export const fetchAdminListings = async (params: { page?: number; limit?: number; status?: string; search?: string } = {}) => {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') searchParams.set(key, String(value));
+    });
+    const res = await fetch(`${API_BASE}/admin/listings?${searchParams.toString()}`, { headers: authHeaders() });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch listings');
+    return json;
+};
+
+export const updateAdminListingStatus = async (id: string, status: 'pending' | 'approved' | 'rejected') => {
+    const res = await fetch(`${API_BASE}/admin/listings/${id}/status`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify({ status }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update listing status');
+    return json;
+};
+
+export const fetchAdminContacts = async (params: { page?: number; limit?: number; status?: string } = {}) => {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') searchParams.set(key, String(value));
+    });
+    const res = await fetch(`${API_BASE}/admin/contacts?${searchParams.toString()}`, { headers: authHeaders() });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch contacts');
+    return json;
+};
+
+export const updateMyListing = async (id: string, data: {
+    title?: string;
+    location?: string;
+    locality?: string;
+    district?: string;
+    plotType?: string;
+    size?: string;
+    sizeSqft?: number;
+    sizeCent?: number;
+    price?: string;
+    priceLakhs?: number;
+    isNegotiable?: boolean;
+    facing?: string;
+    approvalType?: string;
+    ownershipType?: "owner" | "agent" | "builder";
+    roadWidthFt?: number;
+    possessionStatus?: "ready_to_register" | "ready_to_construct" | "under_development";
+    landmark?: string;
+    amenities?: string[];
+    description?: string;
+    sellerName?: string;
+    sellerPhone?: string;
+    sellerEmail?: string;
+    latitude?: number;
+    longitude?: number;
+}) => {
+    const res = await fetch(`${API_BASE}/listings/${id}`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update listing');
+    return json;
+};
+
+export const deleteMyListing = async (id: string) => {
+    const res = await fetch(`${API_BASE}/listings/${id}`, {
+        method: 'DELETE',
+        headers: authHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to delete listing');
+    return json;
+};
+
+export const fetchAdminSellerApplications = async (
+    params: { page?: number; limit?: number; status?: string; search?: string } = {}
+) => {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') searchParams.set(key, String(value));
+    });
+    const res = await fetch(`${API_BASE}/admin/seller-applications?${searchParams.toString()}`, { headers: authHeaders() });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch seller applications');
+    return json;
+};
+
+export const updateAdminSellerApplicationStatus = async (
+    id: string,
+    data: { status: "pending" | "approved" | "rejected"; reviewNote?: string }
+) => {
+    const res = await fetch(`${API_BASE}/admin/seller-applications/${id}/status`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update seller application');
     return json;
 };

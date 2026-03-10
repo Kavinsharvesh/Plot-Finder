@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 
+const API_TARGET = process.env.VITE_API_TARGET || "http://localhost:5000";
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
@@ -13,16 +15,16 @@ export default defineConfig(({ mode }) => ({
     },
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: API_TARGET,
         changeOrigin: true,
         secure: false,
       },
       '/socket.io': {
-        target: 'http://localhost:5000',
+        target: API_TARGET,
         ws: true,
       },
       '/uploads': {
-        target: 'http://localhost:5000',
+        target: API_TARGET,
         changeOrigin: true,
         secure: false,
       },

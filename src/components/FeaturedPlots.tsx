@@ -1,24 +1,115 @@
-﻿import { motion, useInView } from "framer-motion";
-import { useMemo, useRef, useState } from "react";
+import { motion, useInView } from "framer-motion";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { MapPin, ArrowRight, Ruler } from "lucide-react";
+import { MapPin, ArrowRight, Ruler, Loader2, ImageOff } from "lucide-react";
 import { tnSamplePlots } from "@/data/tnMarketplace";
+import { fetchListings } from "@/lib/api";
 
-const zones = ["All", "Residential", "Commercial", "Farm"];
+const zones = ["All", "Residential", "Commercial", "Agricultural", "Farm"];
+
+interface APIListing {
+  _id: string;
+  title: string;
+  district: string;
+  locality: string;
+  plotType: string;
+  sizeSqft: number;
+  priceLakhs: number;
+  imageUrl?: string;
+  images?: string[];
+  status: string;
+}
+
+// Normalize both API and local data to a common shape
+interface DisplayPlot {
+  id: string;
+  title: string;
+  district: string;
+  area: string;
+  plotType: string;
+  sizeSqft: number;
+  priceLakhs: number;
+  image?: string;
+  source: "api" | "local";
+}
 
 const FeaturedPlots = () => {
   const [activeZone, setActiveZone] = useState("All");
+  const [apiPlots, setApiPlots] = useState<DisplayPlot[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const ref = useRef(null);
   const isInView = useInView(ref, { once: true, amount: 0.1 });
 
+  // Fetch approved listings from API
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const listings = await fetchListings({ status: "approved", limit: 20 });
+        if (Array.isArray(listings) && listings.length > 0) {
+          setApiPlots(
+            listings.map((l: APIListing) => ({
+              id: l._id,
+              title: l.title,
+              district: l.district,
+              area: l.locality,
+              plotType: l.plotType,
+              sizeSqft: l.sizeSqft,
+              priceLakhs: l.priceLakhs,
+              image:
+                l.images && l.images.length > 0
+                  ? l.images[0].startsWith("/")
+                    ? `http://localhost:5001${l.images[0]}`
+                    : l.images[0]
+                  : l.imageUrl || undefined,
+              source: "api" as const,
+            }))
+          );
+        }
+      } catch (err) {
+        console.warn("Could not fetch API listings for featured section, using local data");
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    load();
+  }, []);
+
+  // Local fallback data
+  const localPlots: DisplayPlot[] = useMemo(
+    () =>
+      tnSamplePlots.slice(0, 8).map((plot) => ({
+        id: plot.id,
+        title: plot.title,
+        district: plot.district,
+        area: plot.area,
+        plotType: plot.plotType,
+        sizeSqft: plot.sizeSqft,
+        priceLakhs: plot.priceLakhs,
+        image: plot.image,
+        source: "local" as const,
+      })),
+    []
+  );
+
+  // Merge: API plots first, pad with local data to reach at least 8
+  const allPlots = useMemo(() => {
+    const merged = [...apiPlots];
+    const neededFromLocal = Math.max(0, 8 - merged.length);
+    if (neededFromLocal > 0) {
+      merged.push(...localPlots.slice(0, neededFromLocal));
+    }
+    return merged;
+  }, [apiPlots, localPlots]);
+
+  // Filter by zone
   const filtered = useMemo(() => {
-    if (activeZone === "All") return tnSamplePlots;
-    return tnSamplePlots.filter(
+    if (activeZone === "All") return allPlots;
+    return allPlots.filter(
       (plot) => plot.plotType.toLowerCase() === activeZone.toLowerCase()
     );
-  }, [activeZone]);
+  }, [activeZone, allPlots]);
 
-  const display = filtered.slice(0, 4);
+  const display = filtered.slice(0, 8);
 
   return (
     <section id="featured" className="py-20 md:py-28 bg-gradient-to-b from-white to-slate-50 relative overflow-hidden">
@@ -36,6 +127,12 @@ const FeaturedPlots = () => {
           <p className="section-subtitle mx-auto text-muted-foreground">
             Verified plot listings with map-ready segmented inventory and seller contact support.
           </p>
+          {apiPlots.length > 0 && (
+            <span className="inline-flex items-center gap-1 mt-3 text-xs font-medium text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              {apiPlots.length} live listing{apiPlots.length !== 1 ? "s" : ""} from real sellers
+            </span>
+          )}
         </motion.div>
 
         <div className="flex flex-wrap justify-center gap-2 mb-8">
@@ -50,41 +147,83 @@ const FeaturedPlots = () => {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {display.map((plot, index) => (
-            <motion.div
-              key={plot.id}
-              initial={{ opacity: 0, y: 20 }}
-              animate={isInView ? { opacity: 1, y: 0 } : {}}
-              transition={{ delay: 0.2 + index * 0.08 }}
-              className="card-premium overflow-hidden"
-            >
-              <img src={plot.image} alt={plot.title} className="h-52 w-full object-cover" />
-              <div className="p-4 bg-white">
-                <p className="text-sm font-semibold text-accent uppercase">{plot.plotType}</p>
-                <h3 className="font-bold text-lg mt-1 line-clamp-1 text-foreground">{plot.title}</h3>
-                <p className="text-sm text-muted-foreground mt-1 flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5" />
-                  {plot.area}, {plot.district}
-                </p>
-                <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
-                  <Ruler className="w-3.5 h-3.5" />
-                  {plot.sizeSqft} Sq.Ft
-                </p>
-                <p className="text-2xl font-bold mt-3">Rs {plot.priceLakhs} L</p>
-                <Link
-                  to={`/plots/${plot.id}`}
-                  className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-accent"
-                >
-                  View Details <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
-            </motion.div>
-          ))}
-        </div>
+        {isLoading ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {display.map((plot, index) => (
+              <motion.div
+                key={plot.id}
+                initial={{ opacity: 0, y: 20 }}
+                animate={isInView ? { opacity: 1, y: 0 } : {}}
+                transition={{ delay: 0.2 + index * 0.08 }}
+                className="card-premium overflow-hidden group"
+              >
+                {/* Image */}
+                <div className="h-52 w-full bg-gradient-to-br from-slate-200 to-slate-300 relative overflow-hidden">
+                  {plot.image ? (
+                    <img
+                      src={plot.image}
+                      alt={plot.title}
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).style.display = "none";
+                        (e.target as HTMLImageElement).parentElement?.classList.add("flex", "items-center", "justify-center");
+                      }}
+                    />
+                  ) : (
+                    <div className="h-full w-full flex items-center justify-center">
+                      <ImageOff className="w-10 h-10 text-slate-400" />
+                    </div>
+                  )}
+                  {/* API badge */}
+                  {plot.source === "api" && (
+                    <span className="absolute top-2 right-2 text-[10px] font-semibold bg-emerald-500 text-white px-2 py-0.5 rounded-full shadow-sm">
+                      LIVE
+                    </span>
+                  )}
+                  {/* Plot type badge */}
+                  <span className="absolute top-2 left-2 text-[10px] font-semibold bg-amber-400 text-slate-900 px-2 py-0.5 rounded-full capitalize">
+                    {plot.plotType}
+                  </span>
+                </div>
+
+                {/* Details */}
+                <div className="p-4 bg-white">
+                  <h3 className="font-bold text-lg mt-1 line-clamp-1 text-foreground">{plot.title}</h3>
+                  <p className="text-sm text-muted-foreground mt-1 flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5" />
+                    {plot.area}, {plot.district}
+                  </p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
+                    <Ruler className="w-3.5 h-3.5" />
+                    {plot.sizeSqft.toLocaleString()} Sq.Ft
+                  </p>
+                  <p className="text-2xl font-bold mt-3">
+                    ₹{plot.priceLakhs} <span className="text-sm text-muted-foreground font-normal">Lakhs</span>
+                  </p>
+                  <Link
+                    to={plot.source === "api" ? `/plots/${plot.id}` : `/plots/${plot.id}`}
+                    className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-accent transition-colors"
+                  >
+                    View Details <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        )}
+
+        {display.length === 0 && !isLoading && (
+          <p className="text-center text-muted-foreground py-12">
+            No plots found in this category. Try "All" to see all listings.
+          </p>
+        )}
 
         <div className="text-center mt-10">
-          <Link to="/buy" className="inline-flex items-center gap-2 px-8 py-3 rounded-xl bg-primary text-white font-semibold hover:bg-primary/90">
+          <Link to="/buy" className="inline-flex items-center gap-2 px-8 py-3 rounded-xl bg-primary text-white font-semibold hover:bg-primary/90 transition-colors">
             View All Listings
             <ArrowRight className="w-4 h-4" />
           </Link>
@@ -95,4 +234,3 @@ const FeaturedPlots = () => {
 };
 
 export default FeaturedPlots;
-

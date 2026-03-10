@@ -320,7 +320,10 @@ const BuyPage = () => {
     <div className="min-h-screen bg-[#f4f4f4] text-foreground">
       <Header />
 
-      <section className="sticky-under-header py-4 md:py-5 border-b border-slate-200 bg-gradient-to-b from-white/95 via-slate-50/95 to-slate-100/95 backdrop-blur-md">
+      <section
+        className="py-4 md:py-5 border-b border-slate-200 bg-gradient-to-b from-white/95 via-slate-50/95 to-slate-100/95 backdrop-blur-md"
+        style={{ marginTop: "var(--header-height-active)" }}
+      >
         <div className="container-custom space-y-5">
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1">
@@ -428,7 +431,7 @@ const BuyPage = () => {
         <div className="grid gap-6 lg:grid-cols-[330px_1fr]">
           <aside
             className="rounded-xl border border-slate-200 bg-white h-fit lg:sticky"
-            style={{ top: "calc(var(--header-height-desktop) + 94px)" }}
+            style={{ top: "calc(var(--header-height-active) + 16px)" }}
           >
             <div className="p-4 border-b border-slate-200 flex items-center justify-between">
               <h2 className="font-bold text-lg">FILTERS</h2>

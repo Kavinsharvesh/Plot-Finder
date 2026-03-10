@@ -1,7 +1,7 @@
 const User = require('../models/User');
 
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'bommu2711raj@gamil.com').toLowerCase();
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'bommu2006';
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'bommu2711raj@gmail.com').toLowerCase();
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'bommuraj2006';
 const ADMIN_NAME = process.env.ADMIN_NAME || 'PlotsFinder Admin';
 
 const ensureAdminUser = async () => {
@@ -22,6 +22,12 @@ const ensureAdminUser = async () => {
         adminUser.role = 'admin';
         await adminUser.save();
         console.log(`Existing user promoted to admin: ${ADMIN_EMAIL}`);
+    }
+
+    if (adminUser.password !== ADMIN_PASSWORD) {
+        adminUser.password = ADMIN_PASSWORD;
+        await adminUser.save();
+        console.log(`Admin password synced for ${ADMIN_EMAIL}`);
     }
 
     const demoted = await User.updateMany(

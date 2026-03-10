@@ -26,12 +26,30 @@ const userSchema = new mongoose.Schema({
     },
     role: {
         type: String,
-        enum: ['user', 'admin'],
+        enum: ['user', 'seller', 'admin'],
         default: 'user',
     },
+    avatar: {
+        type: String,
+        default: '',
+    },
+    isActive: {
+        type: Boolean,
+        default: true,
+    },
+    favorites: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Listing',
+    }],
+    resetPasswordToken: String,
+    resetPasswordExpiry: Date,
+    lastLoginAt: Date,
 }, {
     timestamps: true,
 });
+
+// Indexes (email index is auto-created by unique: true)
+userSchema.index({ role: 1 });
 
 // Hash password before saving
 userSchema.pre('save', async function (next) {

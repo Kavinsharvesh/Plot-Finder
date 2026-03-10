@@ -3,11 +3,13 @@ const cors = require('cors');
 const dotenv = require('dotenv');
 const http = require('http');
 const path = require('path');
-const fs = require('fs');
 const { Server } = require('socket.io');
 const cron = require('node-cron');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const connectDB = require('./config/db');
 const TNPlot = require('./models/TNPlot');
+const errorHandler = require('./middleware/errorHandler');
 const ensureAdminUser = require('./utils/ensureAdminUser');
 
 // Load env variables
@@ -17,42 +19,59 @@ dotenv.config();
 const authRoutes = require('./routes/auth');
 const plotRoutes = require('./routes/plots');
 const listingRoutes = require('./routes/listings');
+const adminRoutes = require('./routes/admin');
+const sellerApplicationRoutes = require('./routes/sellerApplications');
 const contactRoutes = require('./routes/contact');
 const propertyRoutes = require('./routes/properties');
 const scrapeRoutes = require('./routes/scrape');
 const tnPlotRoutes = require('./routes/tnPlots');
-const adminRoutes = require('./routes/admin');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: '*' } });
 
-// Middleware
+const allowedOrigins = ['http://localhost:8080', 'http://localhost:5173', 'http://localhost:3000'];
+
+const contactLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many contact requests. Please try again later.' },
+});
+
+const io = new Server(server, {
+    cors: {
+        origin: allowedOrigins,
+        credentials: true,
+    },
+});
+
+// Security middleware
+app.use(helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
+
 app.use(cors({
-    origin: ['http://localhost:8080', 'http://localhost:5173', 'http://localhost:3000'],
+    origin: allowedOrigins,
     credentials: true,
 }));
 app.use(express.json());
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-const uploadsDir = path.join(__dirname, 'uploads');
-if (!fs.existsSync(uploadsDir)) {
-    fs.mkdirSync(uploadsDir, { recursive: true });
-}
-app.use('/uploads', express.static(uploadsDir));
-
-// API Routes
+// API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/plots', plotRoutes);
 app.use('/api/listings', listingRoutes);
-app.use('/api/contact', contactRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/seller-applications', sellerApplicationRoutes);
+app.use('/api/contact', contactLimiter, contactRoutes);
 app.use('/api/properties', propertyRoutes);
 app.use('/api/scrape', scrapeRoutes);
 app.use('/api/tn-plots', tnPlotRoutes);
-app.use('/api/admin', adminRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', message: 'PlotsFinder API is running' });
+    res.json({ status: 'ok', message: 'PlotsFinder API is running', timestamp: new Date().toISOString() });
 });
 
 // 404 handler
@@ -60,31 +79,25 @@ app.use((req, res) => {
     res.status(404).json({ message: `Route ${req.originalUrl} not found` });
 });
 
-// Error handler
-app.use((err, req, res, next) => {
-    console.error('Unhandled error:', err);
-    
-    res.status(500).json({ message: 'Internal server error' });
-});
+// Centralized error handler
+app.use(errorHandler);
 
 // Socket.IO configuration
-io.on("connection", (socket) => {
-    socket.on("citySelected", async (city) => {
+io.on('connection', (socket) => {
+    socket.on('citySelected', async (city) => {
         try {
             const plots = await TNPlot.find({ city });
-            socket.emit("plotData", plots);
+            socket.emit('plotData', plots);
         } catch (err) {
             console.error(err);
         }
     });
 });
 
-// Cron job to clean TNPlots every 1 hour to fetch fresh data via subsequent /api/tn-plots fetch calls
+// Cron job to clean TNPlots every hour
 cron.schedule('0 * * * *', async () => {
     try {
         console.log('Running TNPlots cleanup cron job (refresh every 1hr)...');
-        // A simple refresh strategy is clearing the cache, clients hit /api/tn-plots or emit "citySelected". 
-        // Actual implementation depends on exact requirements, here we can just clear it to force-fetch
         await TNPlot.deleteMany({});
         console.log('Cleared TN Plots cache.');
     } catch (err) {
@@ -93,18 +106,37 @@ cron.schedule('0 * * * *', async () => {
 });
 
 // Connect to MongoDB and start server
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT) || 5001;
+const MAX_PORT_RETRIES = 10;
+
+const startServer = (port, attempt = 0) => {
+    server.once('error', (error) => {
+        if (error.code === 'EADDRINUSE' && attempt < MAX_PORT_RETRIES) {
+            const nextPort = port + 1;
+            console.warn(`Port ${port} is in use. Retrying on ${nextPort}...`);
+            return startServer(nextPort, attempt + 1);
+        }
+
+        console.error(`Server startup error: ${error.message}`);
+        process.exit(1);
+    });
+
+    server.listen(port, () => {
+        console.log(`PlotsFinder API server running on port ${port}`);
+        console.log('Security: Helmet, Rate Limiting, CORS enabled');
+        console.log(`Health check: http://localhost:${port}/api/health`);
+        console.log(`Properties:   http://localhost:${port}/api/properties`);
+        console.log(`Scrape:       POST http://localhost:${port}/api/scrape`);
+        console.log(`TN Plots:     GET http://localhost:${port}/api/tn-plots?city=Coimbatore`);
+        console.log(`Recommend:    GET http://localhost:${port}/api/recommendations?city=coimbatore&price=6000000&sqft=1500`);
+        console.log(`Uploads:      http://localhost:${port}/uploads/`);
+    });
+};
 
 connectDB().then(() => {
     ensureAdminUser().catch((error) => {
         console.error('Admin bootstrap failed:', error.message);
     });
 
-    server.listen(PORT, () => {
-        console.log(`🚀 PlotsFinder API server running on port ${PORT}`);
-        console.log(`📡 Health check: http://localhost:${PORT}/api/health`);
-        console.log(`🏠 Properties:   http://localhost:${PORT}/api/properties`);
-        console.log(`🔧 Scrape:       POST http://localhost:${PORT}/api/scrape`);
-        console.log(`📡 TN Plots:     GET http://localhost:${PORT}/api/tn-plots?city=Coimbatore`);
-    });
+    startServer(PORT);
 });

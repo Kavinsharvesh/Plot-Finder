@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { MapPin, FileText, CheckCircle, ArrowRight, Loader2, Building2, Phone, User, Mail, IndianRupee, Ruler, ShieldCheck } from "lucide-react";
+import { MapPin, FileText, CheckCircle, ArrowRight, Loader2, Building2, Phone, User, Mail, IndianRupee, Ruler, ShieldCheck, X as XIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -17,7 +17,17 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { createListing, fetchMyListings, getStoredUser, isAuthenticated } from "@/lib/api";
+import {
+  checkSellerEligibility,
+  createListing,
+  deleteMyListing,
+  fetchListingById,
+  fetchMyListings,
+  getStoredUser,
+  isAuthenticated,
+  submitSellerApplication,
+  updateMyListing,
+} from "@/lib/api";
 import { tamilNaduDistricts } from "@/data/tnMarketplace";
 
 const steps = [
@@ -28,6 +38,15 @@ const steps = [
 
 type OwnershipType = "owner" | "agent" | "builder";
 type PossessionStatus = "ready_to_register" | "ready_to_construct" | "under_development";
+type FacingOption =
+  | "north"
+  | "south"
+  | "east"
+  | "west"
+  | "north_east"
+  | "north_west"
+  | "south_east"
+  | "south_west";
 
 interface FormState {
   title: string;
@@ -42,7 +61,7 @@ interface FormState {
   sizeSqft: string;
   sizeCent: string;
   roadWidthFt: string;
-  facing: string;
+  facing: FacingOption;
   approvalType: string;
   possessionStatus: PossessionStatus;
   ownershipType: OwnershipType;
@@ -67,6 +86,13 @@ interface ListingItem {
   createdAt: string;
 }
 
+interface SellerRequestState {
+  name: string;
+  email: string;
+  phone: string;
+  idType: string;
+}
+
 const buildInitialForm = (): FormState => {
   const user = getStoredUser();
   return {
@@ -82,7 +108,7 @@ const buildInitialForm = (): FormState => {
     sizeSqft: "",
     sizeCent: "",
     roadWidthFt: "",
-    facing: "",
+    facing: "east",
     approvalType: "",
     possessionStatus: "ready_to_register",
     ownershipType: "owner",
@@ -99,9 +125,25 @@ const buildInitialForm = (): FormState => {
 const SellPage = () => {
   const loggedIn = isAuthenticated();
   const { toast } = useToast();
+  const storedUser = getStoredUser();
+  const isSellerUser = storedUser?.role === "seller" || storedUser?.role === "admin";
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingListings, setIsLoadingListings] = useState(false);
   const [myListings, setMyListings] = useState<ListingItem[]>([]);
+  const [sellerView, setSellerView] = useState<"add" | "manage">("add");
+  const [editingListingId, setEditingListingId] = useState<string | null>(null);
+
+  const [sellerOption, setSellerOption] = useState<"new" | "signup">("new");
+  const [isSubmittingSellerRequest, setIsSubmittingSellerRequest] = useState(false);
+  const [sellerRequest, setSellerRequest] = useState<SellerRequestState>({
+    name: "",
+    email: "",
+    phone: "",
+    idType: "Aadhaar",
+  });
+  const [sellerPhoto, setSellerPhoto] = useState<File | null>(null);
+  const [governmentIdFile, setGovernmentIdFile] = useState<File | null>(null);
+
   const [formData, setFormData] = useState<FormState>(buildInitialForm());
   const [plotPhotos, setPlotPhotos] = useState<File[]>([]);
   const [approvalDocument, setApprovalDocument] = useState<File | null>(null);
@@ -127,8 +169,26 @@ const SellPage = () => {
     });
   }, [formData]);
 
+  const pricePerSqft = useMemo(() => {
+    const size = Number(formData.sizeSqft);
+    const lakhs = Number(formData.priceLakhs);
+    if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(lakhs) || lakhs <= 0) return null;
+    return Math.round((lakhs * 100000) / size);
+  }, [formData.sizeSqft, formData.priceLakhs]);
+
+  const photoPreviews = useMemo(
+    () => plotPhotos.map((file) => ({ file, url: URL.createObjectURL(file) })),
+    [plotPhotos]
+  );
+
+  useEffect(() => {
+    return () => {
+      photoPreviews.forEach((item) => URL.revokeObjectURL(item.url));
+    };
+  }, [photoPreviews]);
+
   const loadMyListings = async () => {
-    if (!loggedIn) return;
+    if (!loggedIn || !isSellerUser) return;
     setIsLoadingListings(true);
     try {
       const listings = await fetchMyListings();
@@ -142,7 +202,100 @@ const SellPage = () => {
 
   useEffect(() => {
     loadMyListings();
-  }, []);
+  }, [loggedIn, isSellerUser]);
+
+  const handleSellerRequestSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sellerRequest.name.trim() || !sellerRequest.email.trim() || !sellerRequest.phone.trim()) {
+      toast({ title: "Missing details", description: "Please fill name, email and phone.", variant: "destructive" });
+      return;
+    }
+    if (!sellerPhoto || !governmentIdFile) {
+      toast({ title: "Documents required", description: "Upload seller photo and government ID.", variant: "destructive" });
+      return;
+    }
+    setIsSubmittingSellerRequest(true);
+    try {
+      const result = await submitSellerApplication(
+        {
+          name: sellerRequest.name.trim(),
+          email: sellerRequest.email.trim(),
+          phone: sellerRequest.phone.trim(),
+          idType: sellerRequest.idType.trim(),
+        },
+        {
+          sellerPhoto,
+          governmentId: governmentIdFile,
+        }
+      );
+      toast({ title: "Seller Request Submitted", description: result.message });
+      setSellerRequest({ name: "", email: "", phone: "", idType: "Aadhaar" });
+      setSellerPhoto(null);
+      setGovernmentIdFile(null);
+      setSellerOption("signup");
+    } catch (error: any) {
+      toast({ title: "Request Failed", description: error.message, variant: "destructive" });
+    } finally {
+      setIsSubmittingSellerRequest(false);
+    }
+  };
+
+  const handleDeleteListing = async (id: string) => {
+    if (!confirm("Delete this plot listing?")) return;
+    try {
+      await deleteMyListing(id);
+      toast({ title: "Listing removed" });
+      setMyListings((prev) => prev.filter((item) => item._id !== id));
+      if (editingListingId === id) {
+        setEditingListingId(null);
+        setFormData(buildInitialForm());
+      }
+    } catch (error: any) {
+      toast({ title: "Delete failed", description: error.message, variant: "destructive" });
+    }
+  };
+
+  const startEditListing = async (id: string) => {
+    try {
+      const listing = await fetchListingById(id);
+      const mapFacing = (value: string): FacingOption => {
+        const key = value.toLowerCase().replace(/\s+/g, "_") as FacingOption;
+        const allowed: FacingOption[] = ["north", "south", "east", "west", "north_east", "north_west", "south_east", "south_west"];
+        return allowed.includes(key) ? key : "east";
+      };
+      setFormData((prev) => ({
+        ...prev,
+        title: listing.title || "",
+        district: listing.district || "",
+        locality: listing.locality || "",
+        location: listing.location || "",
+        latitude: listing.latitude ? String(listing.latitude) : "",
+        longitude: listing.longitude ? String(listing.longitude) : "",
+        imageUrl: listing.imageUrl || "",
+        landmark: listing.landmark || "",
+        plotType: listing.plotType || "",
+        sizeSqft: listing.sizeSqft ? String(listing.sizeSqft) : "",
+        sizeCent: listing.sizeCent ? String(listing.sizeCent) : "",
+        roadWidthFt: listing.roadWidthFt ? String(listing.roadWidthFt) : "",
+        facing: mapFacing(listing.facing || "east"),
+        approvalType: listing.approvalType || "",
+        possessionStatus: listing.possessionStatus || "ready_to_register",
+        ownershipType: listing.ownershipType || "owner",
+        priceLakhs: listing.priceLakhs ? String(listing.priceLakhs) : "",
+        isNegotiable: Boolean(listing.isNegotiable),
+        description: listing.description || "",
+        amenitiesText: Array.isArray(listing.amenities) ? listing.amenities.join(", ") : "",
+        sellerName: listing.sellerName || prev.sellerName,
+        sellerPhone: listing.sellerPhone || prev.sellerPhone,
+        sellerEmail: listing.sellerEmail || prev.sellerEmail,
+      }));
+      setEditingListingId(id);
+      setSellerView("add");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (error: any) {
+      toast({ title: "Failed to open listing", description: error.message, variant: "destructive" });
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,12 +314,12 @@ const SellPage = () => {
       return;
     }
 
-    if (plotPhotos.length === 0) {
+    if (!editingListingId && plotPhotos.length === 0) {
       toast({ title: "Photos Required", description: "Upload at least one plot photo.", variant: "destructive" });
       return;
     }
 
-    if (!approvalDocument) {
+    if (!editingListingId && !approvalDocument) {
       toast({ title: "Approval PDF Required", description: "Upload an approved layout PDF.", variant: "destructive" });
       return;
     }
@@ -177,9 +330,25 @@ const SellPage = () => {
     const latitude = formData.latitude.trim() ? Number(formData.latitude) : undefined;
     const longitude = formData.longitude.trim() ? Number(formData.longitude) : undefined;
     const priceLakhs = Number(formData.priceLakhs);
+    const normalizedPhone = formData.sellerPhone.replace(/\D/g, "").replace(/^91(\d{10})$/, "$1");
+    const phoneValid = /^[6-9]\d{9}$/.test(normalizedPhone);
+    const email = formData.sellerEmail.trim();
+    const emailValid = !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
     if (!Number.isFinite(sizeSqft) || sizeSqft <= 0 || !Number.isFinite(priceLakhs) || priceLakhs < 0) {
       toast({ title: "Invalid Numeric Values", description: "Check size and price values.", variant: "destructive" });
+      return;
+    }
+    if (!phoneValid) {
+      toast({ title: "Invalid Seller Phone", description: "Use a valid 10-digit mobile number.", variant: "destructive" });
+      return;
+    }
+    if (!emailValid) {
+      toast({ title: "Invalid Seller Email", description: "Enter a valid email address.", variant: "destructive" });
+      return;
+    }
+    if (formData.description.trim().length < 30) {
+      toast({ title: "Description Too Short", description: "Please add at least 30 characters.", variant: "destructive" });
       return;
     }
     if (
@@ -212,7 +381,7 @@ const SellPage = () => {
         price: `Rs ${priceLakhs} Lakhs`,
         priceLakhs,
         isNegotiable: formData.isNegotiable,
-        facing: formData.facing.trim(),
+        facing: formData.facing.replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase()),
         approvalType: formData.approvalType.trim(),
         ownershipType: formData.ownershipType,
         roadWidthFt,
@@ -221,15 +390,21 @@ const SellPage = () => {
         amenities,
         description: formData.description.trim(),
         sellerName: formData.sellerName.trim(),
-        sellerPhone: formData.sellerPhone.trim(),
+        sellerPhone: normalizedPhone,
         sellerEmail: formData.sellerEmail.trim(),
       };
 
-      const result = await createListing(payload, {
-        photos: plotPhotos,
-        approvalDocument,
-      });
-      toast({ title: "Listing Submitted", description: result.message });
+      if (editingListingId) {
+        await updateMyListing(editingListingId, payload);
+        toast({ title: "Listing Updated", description: "Your plot details were updated." });
+        setEditingListingId(null);
+      } else {
+        const result = await createListing(payload, {
+          photos: plotPhotos,
+          approvalDocument: approvalDocument!,
+        });
+        toast({ title: "Listing Submitted", description: result.message });
+      }
       setFormData(buildInitialForm());
       setPlotPhotos([]);
       setApprovalDocument(null);
@@ -294,22 +469,179 @@ const SellPage = () => {
         <div className="container-custom">
           <div className="max-w-5xl mx-auto space-y-8">
             {!loggedIn && (
-              <Card className="border-amber-300 bg-amber-50">
-                <CardContent className="py-4 flex flex-wrap gap-3 items-center justify-between">
-                  <p className="text-sm">
-                    Please login to publish your listing and track status.
-                  </p>
-                  <Button asChild className="bg-primary text-white hover:bg-primary/90">
-                    <Link to="/login?redirect=%2Fsell">Login to Continue</Link>
-                  </Button>
+              <Card className="shadow-xl">
+                <CardHeader>
+                  <CardTitle className="text-2xl">Seller Onboarding</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-6">
+                  <div className="flex flex-wrap gap-3">
+                    <Button
+                      type="button"
+                      variant={sellerOption === "new" ? "default" : "outline"}
+                      className={sellerOption === "new" ? "bg-primary text-white" : ""}
+                      onClick={() => setSellerOption("new")}
+                    >
+                      New Seller Request
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={sellerOption === "signup" ? "default" : "outline"}
+                      className={sellerOption === "signup" ? "bg-primary text-white" : ""}
+                      onClick={() => setSellerOption("signup")}
+                    >
+                      Approved Seller Signup/Login
+                    </Button>
+                  </div>
+
+                  {sellerOption === "new" && (
+                    <form onSubmit={handleSellerRequestSubmit} className="space-y-4">
+                      <div className="grid md:grid-cols-2 gap-4">
+                        <Input
+                          placeholder="Seller Name *"
+                          value={sellerRequest.name}
+                          onChange={(e) => setSellerRequest((prev) => ({ ...prev, name: e.target.value }))}
+                          disabled={isSubmittingSellerRequest}
+                        />
+                        <Input
+                          type="email"
+                          placeholder="Email *"
+                          value={sellerRequest.email}
+                          onChange={(e) => setSellerRequest((prev) => ({ ...prev, email: e.target.value }))}
+                          disabled={isSubmittingSellerRequest}
+                        />
+                        <Input
+                          placeholder="Phone *"
+                          value={sellerRequest.phone}
+                          onChange={(e) => setSellerRequest((prev) => ({ ...prev, phone: e.target.value }))}
+                          disabled={isSubmittingSellerRequest}
+                        />
+                        <Input
+                          placeholder="Government ID Type (Aadhaar/PAN/Passport)"
+                          value={sellerRequest.idType}
+                          onChange={(e) => setSellerRequest((prev) => ({ ...prev, idType: e.target.value }))}
+                          disabled={isSubmittingSellerRequest}
+                        />
+                        <div>
+                          <label className="block text-sm font-medium mb-2">Seller Photo *</label>
+                          <Input
+                            type="file"
+                            accept="image/jpeg,image/jpg,image/png,image/webp"
+                            onChange={(e) => setSellerPhoto(e.target.files?.[0] || null)}
+                            disabled={isSubmittingSellerRequest}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium mb-2">Government ID Document *</label>
+                          <Input
+                            type="file"
+                            accept="application/pdf,image/jpeg,image/jpg,image/png,image/webp"
+                            onChange={(e) => setGovernmentIdFile(e.target.files?.[0] || null)}
+                            disabled={isSubmittingSellerRequest}
+                          />
+                        </div>
+                      </div>
+                      <Button type="submit" className="bg-primary text-white hover:bg-primary/90" disabled={isSubmittingSellerRequest}>
+                        {isSubmittingSellerRequest ? "Submitting..." : "Submit for Admin Verification"}
+                      </Button>
+                    </form>
+                  )}
+
+                  {sellerOption === "signup" && (
+                    <div className="space-y-3">
+                      <p className="text-sm text-muted-foreground">
+                        Signup is allowed only after admin approves your seller request.
+                      </p>
+                      <div className="flex flex-wrap gap-3">
+                        <Button asChild className="bg-primary text-white hover:bg-primary/90">
+                          <Link to="/login?intent=seller-signup&redirect=%2Fsell">Seller Signup</Link>
+                        </Button>
+                        <Button asChild variant="outline">
+                          <Link to="/login?intent=seller-login&redirect=%2Fsell">Existing Seller Login</Link>
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             )}
 
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+            {loggedIn && !isSellerUser && (
+              <Card className="border-amber-300 bg-amber-50">
+                <CardHeader>
+                  <CardTitle className="text-xl">Seller Approval Required</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-sm text-slate-700">
+                    Your account is not approved as a seller yet. Submit seller verification details and wait for admin approval.
+                  </p>
+                  <form onSubmit={handleSellerRequestSubmit} className="space-y-4">
+                    <div className="grid md:grid-cols-2 gap-4">
+                      <Input
+                        placeholder="Seller Name *"
+                        value={sellerRequest.name || storedUser?.name || ""}
+                        onChange={(e) => setSellerRequest((prev) => ({ ...prev, name: e.target.value }))}
+                      />
+                      <Input
+                        type="email"
+                        placeholder="Email *"
+                        value={sellerRequest.email || storedUser?.email || ""}
+                        onChange={(e) => setSellerRequest((prev) => ({ ...prev, email: e.target.value }))}
+                      />
+                      <Input
+                        placeholder="Phone *"
+                        value={sellerRequest.phone || storedUser?.phone || ""}
+                        onChange={(e) => setSellerRequest((prev) => ({ ...prev, phone: e.target.value }))}
+                      />
+                      <Input
+                        placeholder="Government ID Type"
+                        value={sellerRequest.idType}
+                        onChange={(e) => setSellerRequest((prev) => ({ ...prev, idType: e.target.value }))}
+                      />
+                      <Input
+                        type="file"
+                        accept="image/jpeg,image/jpg,image/png,image/webp"
+                        onChange={(e) => setSellerPhoto(e.target.files?.[0] || null)}
+                      />
+                      <Input
+                        type="file"
+                        accept="application/pdf,image/jpeg,image/jpg,image/png,image/webp"
+                        onChange={(e) => setGovernmentIdFile(e.target.files?.[0] || null)}
+                      />
+                    </div>
+                    <Button type="submit" className="bg-primary text-white hover:bg-primary/90" disabled={isSubmittingSellerRequest}>
+                      {isSubmittingSellerRequest ? "Submitting..." : "Submit Seller Verification"}
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+            )}
+
+            {loggedIn && isSellerUser && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant={sellerView === "add" ? "default" : "outline"}
+                  className={sellerView === "add" ? "bg-primary text-white" : ""}
+                  onClick={() => setSellerView("add")}
+                >
+                  {editingListingId ? "Edit Plot" : "Add Plot"}
+                </Button>
+                <Button
+                  type="button"
+                  variant={sellerView === "manage" ? "default" : "outline"}
+                  className={sellerView === "manage" ? "bg-primary text-white" : ""}
+                  onClick={() => setSellerView("manage")}
+                >
+                  Manage My Plots
+                </Button>
+              </div>
+            )}
+
+            {loggedIn && isSellerUser && sellerView === "add" && (
+              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
               <Card className="shadow-xl">
                 <CardHeader>
-                  <CardTitle className="text-2xl">Add Plot Listing</CardTitle>
+                    <CardTitle className="text-2xl">{editingListingId ? "Edit Plot Listing" : "Add Plot Listing"}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <form onSubmit={handleSubmit} className="space-y-8">
@@ -320,9 +652,10 @@ const SellPage = () => {
                       </h3>
                       <div className="grid md:grid-cols-2 gap-4">
                         <Input
-                          placeholder="Property title *"
+                          placeholder="Property title * (e.g. DTCP Approved Corner Plot near Bus Stand)"
                           value={formData.title}
                           onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                          maxLength={90}
                           disabled={isLoading}
                         />
                         <Select
@@ -356,8 +689,7 @@ const SellPage = () => {
                           disabled={isLoading}
                         />
                         <Input
-                          type="url"
-                          placeholder="Image URL (optional)"
+                          placeholder="Image URL (optional, or use uploader below)"
                           value={formData.imageUrl}
                           onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
                           disabled={isLoading}
@@ -369,7 +701,7 @@ const SellPage = () => {
                             accept="image/png,image/jpeg,image/jpg,image/webp"
                             multiple
                             onChange={(e) => {
-                              const nextFiles = Array.from(e.target.files || []);
+                              const nextFiles = Array.from(e.target.files || []).slice(0, 10);
                               setPlotPhotos(nextFiles);
                             }}
                             disabled={isLoading}
@@ -404,6 +736,28 @@ const SellPage = () => {
                           </SelectContent>
                         </Select>
                       </div>
+
+                      {photoPreviews.length > 0 && (
+                        <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
+                          {photoPreviews.map((item, idx) => (
+                            <div key={`${item.file.name}-${idx}`} className="relative group rounded-xl overflow-hidden border border-slate-200 aspect-[4/3]">
+                              <img src={item.url} alt={`Selected ${idx + 1}`} className="w-full h-full object-cover" />
+                              <button
+                                type="button"
+                                className="absolute top-1 right-1 w-6 h-6 rounded-full bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-lg"
+                                onClick={() => setPlotPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                              >
+                                <XIcon className="w-3.5 h-3.5" />
+                              </button>
+                              {idx === 0 && (
+                                <span className="absolute bottom-1 left-1 text-[10px] font-semibold bg-amber-400 text-slate-900 px-1.5 py-0.5 rounded">
+                                  Cover
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-4">
@@ -453,18 +807,36 @@ const SellPage = () => {
                           onChange={(e) => setFormData({ ...formData, longitude: e.target.value })}
                           disabled={isLoading}
                         />
-                        <Input
-                          placeholder="Facing (e.g. East Facing) *"
+                        <Select
                           value={formData.facing}
-                          onChange={(e) => setFormData({ ...formData, facing: e.target.value })}
+                          onValueChange={(value) => setFormData({ ...formData, facing: value as FacingOption })}
                           disabled={isLoading}
-                        />
-                        <Input
-                          placeholder="Approval type (DTCP/CMDA/etc.) *"
+                        >
+                          <SelectTrigger><SelectValue placeholder="Facing *" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="north">North</SelectItem>
+                            <SelectItem value="south">South</SelectItem>
+                            <SelectItem value="east">East</SelectItem>
+                            <SelectItem value="west">West</SelectItem>
+                            <SelectItem value="north_east">North-East</SelectItem>
+                            <SelectItem value="north_west">North-West</SelectItem>
+                            <SelectItem value="south_east">South-East</SelectItem>
+                            <SelectItem value="south_west">South-West</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Select
                           value={formData.approvalType}
-                          onChange={(e) => setFormData({ ...formData, approvalType: e.target.value })}
+                          onValueChange={(value) => setFormData({ ...formData, approvalType: value })}
                           disabled={isLoading}
-                        />
+                        >
+                          <SelectTrigger><SelectValue placeholder="Approval type *" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="DTCP Approved">DTCP Approved</SelectItem>
+                            <SelectItem value="CMDA Approved">CMDA Approved</SelectItem>
+                            <SelectItem value="RERA Registered">RERA Registered</SelectItem>
+                            <SelectItem value="Panchayat Approved">Panchayat Approved</SelectItem>
+                          </SelectContent>
+                        </Select>
                         <Select
                           value={formData.possessionStatus}
                           onValueChange={(value) => setFormData({ ...formData, possessionStatus: value as PossessionStatus })}
@@ -517,6 +889,12 @@ const SellPage = () => {
                           Price is negotiable
                         </label>
                       </div>
+                      <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                        Estimated price per sqft:{" "}
+                        <span className="font-semibold">
+                          {pricePerSqft ? `Rs ${pricePerSqft.toLocaleString("en-IN")}` : "--"}
+                        </span>
+                      </div>
                       <Input
                         placeholder="Amenities (comma separated: blacktop road, street lights, water line)"
                         value={formData.amenitiesText}
@@ -553,6 +931,8 @@ const SellPage = () => {
                           <Input
                             className="pl-9"
                             placeholder="Seller phone *"
+                            inputMode="numeric"
+                            maxLength={14}
                             value={formData.sellerPhone}
                             onChange={(e) => setFormData({ ...formData, sellerPhone: e.target.value })}
                             disabled={isLoading}
@@ -575,20 +955,37 @@ const SellPage = () => {
                       {isLoading ? (
                         <>
                           <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                          Submitting Listing...
+                            {editingListingId ? "Updating Listing..." : "Submitting Listing..."}
                         </>
                       ) : (
-                        "Submit Plot Listing"
+                          editingListingId ? "Update Plot Listing" : "Submit Plot Listing"
                       )}
                     </Button>
+                    {editingListingId && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full"
+                        onClick={() => {
+                          setEditingListingId(null);
+                          setFormData(buildInitialForm());
+                          setPlotPhotos([]);
+                          setApprovalDocument(null);
+                        }}
+                      >
+                        Cancel Edit
+                      </Button>
+                    )}
                   </form>
                 </CardContent>
               </Card>
-            </motion.div>
+              </motion.div>
+            )}
 
-            <Card>
+            {loggedIn && isSellerUser && sellerView === "manage" && (
+              <Card>
               <CardHeader>
-                <CardTitle className="text-xl">Your Submitted Listings</CardTitle>
+                  <CardTitle className="text-xl">Your Submitted Listings</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 {isLoadingListings && <p className="text-sm text-muted-foreground">Loading your listings...</p>}
@@ -606,11 +1003,20 @@ const SellPage = () => {
                         Submitted on {new Date(listing.createdAt).toLocaleDateString()}
                       </p>
                     </div>
-                    <Badge variant={statusVariant(listing.status)}>{listing.status}</Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={statusVariant(listing.status)}>{listing.status}</Badge>
+                      <Button type="button" variant="outline" size="sm" onClick={() => startEditListing(listing._id)}>
+                        Edit
+                      </Button>
+                      <Button type="button" variant="outline" size="sm" className="text-red-600 border-red-300" onClick={() => handleDeleteListing(listing._id)}>
+                        Remove
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </CardContent>
-            </Card>
+              </Card>
+            )}
           </div>
         </div>
       </section>

@@ -7,7 +7,7 @@ const { sendMail } = require('../utils/mailer');
 
 const router = express.Router();
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:8080';
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'bommu2711raj@gamil.com').toLowerCase();
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'bommu2711raj@gmail.com').toLowerCase();
 
 const parseMaybeNumber = (value) => {
     if (value === undefined || value === null || value === '') return undefined;
@@ -28,6 +28,24 @@ const parseAmenities = (raw) => {
     }
     return [];
 };
+
+// GET /api/listings/stats - public stats for homepage
+router.get('/stats', async (req, res) => {
+    try {
+        const [total, approved, pending, rejected, districts] = await Promise.all([
+            Listing.countDocuments(),
+            Listing.countDocuments({ status: 'approved' }),
+            Listing.countDocuments({ status: 'pending' }),
+            Listing.countDocuments({ status: 'rejected' }),
+            Listing.distinct('district'),
+        ]);
+
+        res.json({ total, approved, pending, rejected, districts: districts.length });
+    } catch (error) {
+        console.error('Listings stats error:', error);
+        res.status(500).json({ message: 'Server error' });
+    }
+});
 
 // GET /api/listings/my-listings - get user's own listings (protected)
 router.get('/my-listings', protect, async (req, res) => {
@@ -53,6 +71,10 @@ router.post(
     ]),
     async (req, res) => {
         try {
+            if (!req.user || !['seller', 'admin'].includes(req.user.role)) {
+                return res.status(403).json({ message: 'Only approved sellers can add listings' });
+            }
+
             const files = req.files || {};
             const photos = Array.isArray(files.photos)
                 ? files.photos.map((file) => `/uploads/listings/${file.filename}`)
@@ -102,6 +124,7 @@ router.post(
                 longitude: parseMaybeNumber(longitude),
                 imageUrl,
                 photos,
+                images: photos,
                 approvalDocumentUrl: `/uploads/listings/${approvalDocument.filename}`,
                 locality,
                 district,
@@ -126,18 +149,62 @@ router.post(
                 userId: req.user._id,
             });
 
-            const reviewLink = `${FRONTEND_URL}/admin/review?listingId=${listing._id}`;
-            await sendMail({
-                to: ADMIN_EMAIL,
-                subject: `New listing submitted for approval: ${listing.title}`,
-                html: `
-                    <p>A seller submitted a new plot listing.</p>
-                    <p><strong>Title:</strong> ${listing.title}</p>
-                    <p><strong>District:</strong> ${listing.district}</p>
-                    <p><strong>Seller:</strong> ${listing.sellerName} (${listing.sellerPhone})</p>
-                    <p><a href="${reviewLink}">Open Admin Portal to review and approve</a></p>
-                `,
-            });
+            const adminReviewPath = `/admin/review?listingId=${listing._id}`;
+            const loginRedirect = encodeURIComponent(adminReviewPath);
+            const reviewLink = `${FRONTEND_URL}/login?redirect=${loginRedirect}&intent=admin-approval&email=${encodeURIComponent(ADMIN_EMAIL)}`;
+            try {
+                await sendMail({
+                    to: ADMIN_EMAIL,
+                    subject: `New listing submitted for approval: ${listing.title}`,
+                    html: `
+                        <div style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.6;">
+                          <h2 style="margin-bottom: 8px;">New Plot Listing Submitted</h2>
+                          <p style="margin-top: 0;">A seller has submitted a listing that requires admin approval.</p>
+
+                          <table style="border-collapse: collapse; width: 100%; max-width: 640px; margin: 12px 0;">
+                            <tr>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">Title</td>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb;">${listing.title}</td>
+                            </tr>
+                            <tr>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">District / Locality</td>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb;">${listing.district} / ${listing.locality}</td>
+                            </tr>
+                            <tr>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">Plot Type</td>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb;">${listing.plotType}</td>
+                            </tr>
+                            <tr>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">Size</td>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb;">${listing.sizeSqft} sqft</td>
+                            </tr>
+                            <tr>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">Price</td>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb;">Rs ${listing.priceLakhs} Lakhs</td>
+                            </tr>
+                            <tr>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">Seller</td>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb;">${listing.sellerName} (${listing.sellerPhone})</td>
+                            </tr>
+                            <tr>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">Submitted At</td>
+                              <td style="padding: 8px; border: 1px solid #e5e7eb;">${new Date(listing.createdAt).toLocaleString("en-IN")}</td>
+                            </tr>
+                          </table>
+
+                          <a href="${reviewLink}" style="display: inline-block; background: #f59e0b; color: #111827; text-decoration: none; font-weight: 700; padding: 10px 16px; border-radius: 8px;">
+                            Review for Approval
+                          </a>
+
+                          <p style="margin-top: 12px; font-size: 12px; color: #6b7280;">
+                            This link opens admin login first. After password verification, it takes you directly to this listing.
+                          </p>
+                        </div>
+                    `,
+                });
+            } catch (mailError) {
+                console.error("Listing created but notification email failed:", mailError.message);
+            }
 
             res.status(201).json({
                 message: 'Listing submitted successfully! Our team will review it shortly.',
@@ -162,6 +229,7 @@ router.get('/', async (req, res) => {
     try {
         const { status, district, q, page, limit } = req.query;
         const filter = { status: 'approved' };
+
         if (status && status !== 'approved') {
             return res.status(403).json({ message: 'Only approved listings are available in public feed' });
         }

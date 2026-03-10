@@ -11,4 +11,7 @@ const tnPlotSchema = new mongoose.Schema({
     createdAt: { type: Date, default: Date.now }
 });
 
+// Indexes
+tnPlotSchema.index({ city: 1 });
+
 module.exports = mongoose.model("TNPlot", tnPlotSchema);

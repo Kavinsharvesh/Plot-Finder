@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, User, Phone, ArrowLeft, Loader2 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { loginUser, registerUser } from "@/lib/api";
+import { checkSellerEligibility, clearAuth, loginUser, registerUser } from "@/lib/api";
 
 const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
@@ -26,6 +26,15 @@ const LoginPage = () => {
   const [searchParams] = useSearchParams();
   const redirectTo = searchParams.get("redirect") || "/";
   const intent = searchParams.get("intent");
+  const prefillEmail = searchParams.get("email") || "";
+  const adminApprovalFlow = intent === "admin-approval";
+  const sellerSignupFlow = intent === "seller-signup";
+  const sellerLoginFlow = intent === "seller-login";
+
+  useEffect(() => {
+    if (!prefillEmail) return;
+    setLoginData((prev) => ({ ...prev, email: prefillEmail }));
+  }, [prefillEmail]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,10 +44,31 @@ const LoginPage = () => {
     }
     setIsLoading(true);
     try {
-      const result = await loginUser(loginData);
+      const result = await loginUser({
+        ...loginData,
+        sellerIntent: sellerLoginFlow,
+      });
+      if (adminApprovalFlow && result?.role !== "admin") {
+        clearAuth();
+        toast({ title: "Admin access required", description: "This account is not an admin.", variant: "destructive" });
+        return;
+      }
+      if (sellerLoginFlow && result?.role !== "seller") {
+        clearAuth();
+        toast({
+          title: "Seller access required",
+          description: "Only approved seller accounts can login from this flow.",
+          variant: "destructive",
+        });
+        return;
+      }
       toast({
         title: "Welcome back!",
-        description: intent === "plot-view"
+        description: adminApprovalFlow
+          ? "Login successful. Opening listing approval."
+          : sellerLoginFlow
+          ? "Seller login successful."
+          : intent === "plot-view"
           ? "Login successful. Opening your selected plot."
           : `Logged in as ${result.name}`,
       });
@@ -66,13 +96,42 @@ const LoginPage = () => {
     }
     setIsLoading(true);
     try {
+      if (sellerSignupFlow) {
+        if (!signupData.phone) {
+          toast({ title: "Phone required", description: "Phone is required for seller signup.", variant: "destructive" });
+          return;
+        }
+        const eligibility = await checkSellerEligibility({
+          email: signupData.email,
+          phone: signupData.phone,
+        });
+        if (!eligibility.eligible) {
+          toast({
+            title: "Seller Not Approved",
+            description:
+              eligibility.status === "pending"
+                ? "Your seller verification is still pending admin approval."
+                : eligibility.status === "rejected"
+                ? `Seller verification rejected${eligibility.reviewNote ? `: ${eligibility.reviewNote}` : "."}`
+                : "No approved seller verification found for this email and phone.",
+            variant: "destructive",
+          });
+          return;
+        }
+      }
       const result = await registerUser({
         name: signupData.name,
         email: signupData.email,
         phone: signupData.phone,
         password: signupData.password,
+        sellerIntent: sellerSignupFlow,
       });
-      toast({ title: "Account Created!", description: `Welcome, ${result.name}! You are now logged in.` });
+      toast({
+        title: "Account Created!",
+        description: sellerSignupFlow
+          ? `Seller account approved. Welcome, ${result.name}!`
+          : `Welcome, ${result.name}! You are now logged in.`,
+      });
       navigate(redirectTo);
     } catch (error: any) {
       toast({ title: "Signup Failed", description: error.message, variant: "destructive" });
@@ -83,9 +142,9 @@ const LoginPage = () => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary via-primary to-slate-900">
-      <Header />
+      {!adminApprovalFlow && <Header />}
 
-      <div className="container-custom pt-24 pb-12 flex items-center justify-center min-h-screen">
+      <div className={`container-custom pb-12 flex items-center justify-center min-h-screen ${adminApprovalFlow ? "pt-8" : "pt-24"}`}>
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -97,18 +156,30 @@ const LoginPage = () => {
                 <ArrowLeft className="w-4 h-4" />
                 Back to Home
               </Link>
-              <CardTitle className="text-2xl">Welcome to PlotsFinder</CardTitle>
-              <p className="text-muted-foreground">Find your perfect plot in Tamil Nadu</p>
+              <CardTitle className="text-2xl">
+                {adminApprovalFlow ? "Admin Approval Login" : sellerSignupFlow ? "Seller Signup" : sellerLoginFlow ? "Seller Login" : "Welcome to PlotsFinder"}
+              </CardTitle>
+              <p className="text-muted-foreground">
+                {adminApprovalFlow
+                  ? "Enter admin password to review this listing."
+                  : sellerSignupFlow
+                  ? "Signup only after admin approves your seller verification."
+                  : sellerLoginFlow
+                  ? "Only approved seller account can login here."
+                  : "Find your perfect plot in Tamil Nadu"}
+              </p>
             </CardHeader>
             <CardContent>
-              <Tabs defaultValue="login" className="w-full">
-                <TabsList className="grid w-full grid-cols-2 mb-6">
-                  <TabsTrigger value="login">Login</TabsTrigger>
-                  <TabsTrigger value="signup">Sign Up</TabsTrigger>
-                </TabsList>
+              <Tabs defaultValue={sellerSignupFlow ? "signup" : "login"} className="w-full">
+                {!adminApprovalFlow && !sellerSignupFlow && !sellerLoginFlow && (
+                  <TabsList className="grid w-full grid-cols-2 mb-6">
+                    <TabsTrigger value="login">Login</TabsTrigger>
+                    <TabsTrigger value="signup">Sign Up</TabsTrigger>
+                  </TabsList>
+                )}
 
                 {/* Login Tab */}
-                <TabsContent value="login">
+                <TabsContent value="login" hidden={sellerSignupFlow}>
                   <form onSubmit={handleLogin} className="space-y-4">
                     <div>
                       <label className="block text-sm font-medium mb-2">Email</label>
@@ -120,6 +191,7 @@ const LoginPage = () => {
                           className="pl-10"
                           value={loginData.email}
                           onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
+                          readOnly={adminApprovalFlow}
                           disabled={isLoading}
                         />
                       </div>
@@ -172,30 +244,34 @@ const LoginPage = () => {
                       )}
                     </Button>
 
-                    <div className="relative my-6">
-                      <div className="absolute inset-0 flex items-center">
-                        <div className="w-full border-t border-slate-200"></div>
-                      </div>
-                      <div className="relative flex justify-center text-sm">
-                        <span className="px-4 bg-white text-muted-foreground">Or continue with</span>
-                      </div>
-                    </div>
+                    {!adminApprovalFlow && !sellerLoginFlow && (
+                      <>
+                        <div className="relative my-6">
+                          <div className="absolute inset-0 flex items-center">
+                            <div className="w-full border-t border-slate-200"></div>
+                          </div>
+                          <div className="relative flex justify-center text-sm">
+                            <span className="px-4 bg-white text-muted-foreground">Or continue with</span>
+                          </div>
+                        </div>
 
-                    <div className="grid grid-cols-2 gap-4">
-                      <Button variant="outline" type="button" className="py-5">
-                        <img src="https://www.google.com/favicon.ico" alt="Google" className="w-5 h-5 mr-2" />
-                        Google
-                      </Button>
-                      <Button variant="outline" type="button" className="py-5">
-                        <Phone className="w-5 h-5 mr-2" />
-                        Phone OTP
-                      </Button>
-                    </div>
+                        <div className="grid grid-cols-2 gap-4">
+                          <Button variant="outline" type="button" className="py-5">
+                            <img src="https://www.google.com/favicon.ico" alt="Google" className="w-5 h-5 mr-2" />
+                            Google
+                          </Button>
+                          <Button variant="outline" type="button" className="py-5">
+                            <Phone className="w-5 h-5 mr-2" />
+                            Phone OTP
+                          </Button>
+                        </div>
+                      </>
+                    )}
                   </form>
                 </TabsContent>
 
                 {/* Signup Tab */}
-                <TabsContent value="signup">
+                <TabsContent value="signup" hidden={sellerLoginFlow}>
                   <form onSubmit={handleSignup} className="space-y-4">
                     <div>
                       <label className="block text-sm font-medium mb-2">Full Name</label>

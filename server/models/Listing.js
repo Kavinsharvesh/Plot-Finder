@@ -33,6 +33,9 @@ const listingSchema = new mongoose.Schema({
         type: String,
         trim: true,
     },
+    images: [{
+        type: String,
+    }],
     locality: {
         type: String,
         required: [true, 'Locality is required'],
@@ -144,8 +147,30 @@ const listingSchema = new mongoose.Schema({
         type: String,
         trim: true,
     },
+    views: {
+        type: Number,
+        default: 0,
+    },
+    inquiries: {
+        type: Number,
+        default: 0,
+    },
+    isFeatured: {
+        type: Boolean,
+        default: false,
+    },
 }, {
     timestamps: true,
 });
+
+// Indexes for performance
+listingSchema.index({ status: 1 });
+listingSchema.index({ district: 1 });
+listingSchema.index({ plotType: 1 });
+listingSchema.index({ userId: 1 });
+listingSchema.index({ priceLakhs: 1 });
+listingSchema.index({ sizeSqft: 1 });
+listingSchema.index({ createdAt: -1 });
+listingSchema.index({ title: 'text', locality: 'text', location: 'text', district: 'text' });
 
 module.exports = mongoose.model('Listing', listingSchema);

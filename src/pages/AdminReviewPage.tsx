@@ -5,7 +5,14 @@ import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { fetchAdminPendingListings, getStoredUser, updateListingStatus } from "@/lib/api";
+import {
+  fetchAdminPendingListings,
+  fetchAdminSellerApplications,
+  getStoredUser,
+  SellerApplicationAdminItem,
+  updateAdminSellerApplicationStatus,
+  updateListingStatus,
+} from "@/lib/api";
 import { toast } from "sonner";
 
 interface PendingListing {
@@ -29,15 +36,20 @@ const AdminReviewPage = () => {
   const [searchParams] = useSearchParams();
   const listingIdFromMail = searchParams.get("listingId");
   const [pendingListings, setPendingListings] = useState<PendingListing[]>([]);
+  const [pendingSellerApplications, setPendingSellerApplications] = useState<SellerApplicationAdminItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [sellerActionLoadingId, setSellerActionLoadingId] = useState<string | null>(null);
   const [reviewNote, setReviewNote] = useState<Record<string, string>>({});
 
   const user = getStoredUser();
 
   useEffect(() => {
     if (!user) {
-      navigate("/login?redirect=%2Fadmin%2Freview");
+      const redirectPath = listingIdFromMail
+        ? `/admin/review?listingId=${listingIdFromMail}`
+        : "/admin/review";
+      navigate(`/login?redirect=${encodeURIComponent(redirectPath)}&intent=admin-approval&email=bommu2711raj@gmail.com`);
       return;
     }
     if (user.role !== "admin") {
@@ -59,9 +71,20 @@ const AdminReviewPage = () => {
     }
   };
 
+  const loadPendingSellerApplications = async () => {
+    try {
+      const result = await fetchAdminSellerApplications({ status: "pending", limit: 100 });
+      const rows = Array.isArray(result?.data) ? result.data : [];
+      setPendingSellerApplications(rows);
+    } catch (error: any) {
+      toast.error(error.message || "Failed to load seller verification requests");
+    }
+  };
+
   useEffect(() => {
     if (user?.role === "admin") {
       loadPending();
+      loadPendingSellerApplications();
     }
   }, [user?.role]);
 
@@ -90,6 +113,22 @@ const AdminReviewPage = () => {
     }
   };
 
+  const handleSellerStatusUpdate = async (applicationId: string, status: "approved" | "rejected") => {
+    setSellerActionLoadingId(applicationId);
+    try {
+      await updateAdminSellerApplicationStatus(applicationId, {
+        status,
+        reviewNote: reviewNote[applicationId] || "",
+      });
+      toast.success(`Seller request ${status}.`);
+      setPendingSellerApplications((prev) => prev.filter((item) => item._id !== applicationId));
+    } catch (error: any) {
+      toast.error(error.message || "Failed to update seller request");
+    } finally {
+      setSellerActionLoadingId(null);
+    }
+  };
+
   if (!user || user.role !== "admin") {
     return null;
   }
@@ -100,8 +139,81 @@ const AdminReviewPage = () => {
       <main className="container-custom pt-28 pb-12">
         <div className="mb-6">
           <h1 className="text-3xl font-bold">Admin Listing Approval</h1>
-          <p className="text-muted-foreground">Review seller submissions before they appear on Buy page.</p>
+          <p className="text-muted-foreground">Review seller verification requests and listing submissions.</p>
         </div>
+
+        <div className="mb-8">
+          <h2 className="text-xl font-semibold mb-3">Pending Seller Verification Requests</h2>
+          {pendingSellerApplications.length === 0 ? (
+            <Card className="bg-white border-slate-200">
+              <CardContent className="py-8 text-center text-muted-foreground">No pending seller requests.</CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {pendingSellerApplications.map((application) => (
+                <Card key={application._id} className="bg-white border-slate-200">
+                  <CardContent className="pt-6 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xl font-semibold">{application.name}</p>
+                        <p className="text-sm text-muted-foreground">{application.email} | {application.phone}</p>
+                        <p className="text-sm text-muted-foreground">ID Type: {application.idType || "Government ID"}</p>
+                      </div>
+                      <span className="text-xs uppercase font-semibold px-2 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                        {application.status}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-4 text-sm">
+                      <a
+                        href={application.sellerPhotoUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline text-blue-700"
+                      >
+                        View Seller Photo
+                      </a>
+                      <a
+                        href={application.governmentIdUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline text-blue-700"
+                      >
+                        View Government ID
+                      </a>
+                    </div>
+
+                    <Textarea
+                      placeholder="Optional review note"
+                      value={reviewNote[application._id] || ""}
+                      onChange={(e) => setReviewNote((prev) => ({ ...prev, [application._id]: e.target.value }))}
+                    />
+
+                    <div className="flex gap-2 justify-end">
+                      <Button
+                        variant="outline"
+                        className="border-red-300 text-red-700 hover:bg-red-50"
+                        disabled={sellerActionLoadingId === application._id}
+                        onClick={() => handleSellerStatusUpdate(application._id, "rejected")}
+                      >
+                        Reject
+                      </Button>
+                      <Button
+                        className="bg-emerald-600 text-white hover:bg-emerald-500"
+                        disabled={sellerActionLoadingId === application._id}
+                        onClick={() => handleSellerStatusUpdate(application._id, "approved")}
+                      >
+                        Approve Seller
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <h2 className="text-xl font-semibold mb-3">Pending Plot Listing Approvals</h2>
 
         {isLoading && (
           <Card className="bg-white border-slate-200">

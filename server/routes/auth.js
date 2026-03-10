@@ -1,6 +1,7 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const SellerApplication = require('../models/SellerApplication');
 const { protect } = require('../middleware/auth');
 
 const router = express.Router();
@@ -13,16 +14,34 @@ const generateToken = (id) => {
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
     try {
-        const { name, email, phone, password } = req.body;
+        const { name, email, phone, password, sellerIntent } = req.body;
+        const normalizedEmail = String(email || '').trim().toLowerCase();
+        const normalizedPhone = String(phone || '').replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
 
         // Check if user already exists
-        const existingUser = await User.findOne({ email });
+        const existingUser = await User.findOne({ email: normalizedEmail });
         if (existingUser) {
             return res.status(400).json({ message: 'User already exists with this email' });
         }
 
+        let role = 'user';
+        if (sellerIntent === true || sellerIntent === 'true') {
+            const approvedRequest = await SellerApplication.findOne({
+                email: normalizedEmail,
+                phone: normalizedPhone,
+                status: 'approved',
+            }).sort({ reviewedAt: -1, createdAt: -1 });
+
+            if (!approvedRequest) {
+                return res.status(403).json({
+                    message: 'Seller signup not approved yet. Submit seller verification and wait for admin approval.',
+                });
+            }
+            role = 'seller';
+        }
+
         // Create new user
-        const user = await User.create({ name, email, phone, password });
+        const user = await User.create({ name, email: normalizedEmail, phone: normalizedPhone, password, role });
 
         res.status(201).json({
             _id: user._id,
@@ -45,12 +64,17 @@ router.post('/register', async (req, res) => {
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const { email, password, sellerIntent } = req.body;
+        const normalizedEmail = String(email || '').trim().toLowerCase();
 
         // Find user by email
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ email: normalizedEmail });
         if (!user) {
             return res.status(401).json({ message: 'Invalid email or password' });
+        }
+
+        if (!user.isActive) {
+            return res.status(403).json({ message: 'Account has been deactivated. Contact support.' });
         }
 
         // Check password
@@ -59,12 +83,37 @@ router.post('/login', async (req, res) => {
             return res.status(401).json({ message: 'Invalid email or password' });
         }
 
+        if (sellerIntent === true || sellerIntent === 'true') {
+            if (user.role !== 'seller') {
+                return res.status(403).json({
+                    message: 'Seller login is allowed only for approved seller accounts.',
+                });
+            }
+
+            const normalizedPhone = String(user.phone || '').replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
+            const approvedRequest = await SellerApplication.findOne({
+                email: user.email,
+                phone: normalizedPhone,
+                status: 'approved',
+            });
+            if (!approvedRequest) {
+                return res.status(403).json({
+                    message: 'Seller approval not found for this account. Contact admin.',
+                });
+            }
+        }
+
+        // Update last login
+        user.lastLoginAt = new Date();
+        await user.save();
+
         res.json({
             _id: user._id,
             name: user.name,
             email: user.email,
             phone: user.phone,
             role: user.role,
+            avatar: user.avatar,
             token: generateToken(user._id),
         });
     } catch (error) {
@@ -87,7 +136,7 @@ router.get('/me', protect, async (req, res) => {
 // PUT /api/auth/me - Update user profile
 router.put('/me', protect, async (req, res) => {
     try {
-        const { name, email, phone } = req.body;
+        const { name, email, phone, avatar } = req.body;
         const user = await User.findById(req.user._id);
 
         if (!user) {
@@ -105,6 +154,7 @@ router.put('/me', protect, async (req, res) => {
 
         if (name) user.name = name;
         if (phone !== undefined) user.phone = phone;
+        if (avatar !== undefined) user.avatar = avatar;
 
         await user.save();
 
@@ -114,6 +164,7 @@ router.put('/me', protect, async (req, res) => {
             email: user.email,
             phone: user.phone,
             role: user.role,
+            avatar: user.avatar,
         });
     } catch (error) {
         console.error('Update profile error:', error);
@@ -158,6 +209,42 @@ router.put('/me/password', protect, async (req, res) => {
     } catch (error) {
         console.error('Change password error:', error);
         res.status(500).json({ message: 'Server error changing password' });
+    }
+});
+
+// POST /api/auth/favorites/:listingId - Toggle favorite
+router.post('/favorites/:listingId', protect, async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id);
+        const listingId = req.params.listingId;
+
+        const index = user.favorites.indexOf(listingId);
+        if (index > -1) {
+            user.favorites.splice(index, 1);
+            await user.save();
+            res.json({ message: 'Removed from favorites', favorites: user.favorites });
+        } else {
+            user.favorites.push(listingId);
+            await user.save();
+            res.json({ message: 'Added to favorites', favorites: user.favorites });
+        }
+    } catch (error) {
+        console.error('Toggle favorite error:', error);
+        res.status(500).json({ message: 'Server error updating favorites' });
+    }
+});
+
+// GET /api/auth/favorites - Get user's favorite listings
+router.get('/favorites', protect, async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id).populate({
+            path: 'favorites',
+            populate: { path: 'userId', select: 'name email phone' },
+        });
+        res.json(user.favorites || []);
+    } catch (error) {
+        console.error('Get favorites error:', error);
+        res.status(500).json({ message: 'Server error fetching favorites' });
     }
 });
 
