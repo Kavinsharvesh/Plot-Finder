@@ -109,14 +109,11 @@ cron.schedule('0 * * * *', async () => {
 
 // Connect to MongoDB and start server
 const PORT = Number(process.env.PORT) || 5001;
-const MAX_PORT_RETRIES = 10;
-
-const startServer = (port, attempt = 0) => {
+const startServer = (port) => {
     server.once('error', (error) => {
-        if (error.code === 'EADDRINUSE' && attempt < MAX_PORT_RETRIES) {
-            const nextPort = port + 1;
-            console.warn(`Port ${port} is in use. Retrying on ${nextPort}...`);
-            return startServer(nextPort, attempt + 1);
+        if (error.code === 'EADDRINUSE') {
+            console.error(`Server startup error: port ${port} is already in use. Stop the existing process and try again.`);
+            process.exit(1);
         }
 
         console.error(`Server startup error: ${error.message}`);

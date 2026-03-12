@@ -5,7 +5,7 @@
     "main": "index.js",
     "scripts": {
         "start": "node index.js",
-        "dev": "node --watch index.js",
+        "dev": "node index.js",
         "seed": "node seed.js",
         "seed:marketplace": "node seed-marketplace.js"
     },

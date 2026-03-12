@@ -109,8 +109,21 @@ export const submitSellerApplication = async (data: {
         method: 'POST',
         body: formData,
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Failed to submit seller verification');
+    const text = await res.text();
+    let json: any = null;
+    if (text) {
+        try {
+            json = JSON.parse(text);
+        } catch {
+            json = null;
+        }
+    }
+    if (!res.ok) {
+        throw new Error(json?.message || `Failed to submit seller verification (${res.status})`);
+    }
+    if (!json) {
+        throw new Error('Seller verification API returned an empty response');
+    }
     return json;
 };
 
