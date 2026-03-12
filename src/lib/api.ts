@@ -638,7 +638,7 @@ export const fetchAdminUsers = async (params: { page?: number; limit?: number; r
     return json;
 };
 
-export const updateAdminUser = async (id: string, data: { role?: string; isActive?: boolean }) => {
+export const updateAdminUser = async (id: string, data: { role?: string; isActive?: boolean; removeReason?: string }) => {
     const res = await fetch(`${API_BASE}/admin/users/${id}`, {
         method: 'PUT',
         headers: authHeaders(),

@@ -333,7 +333,7 @@ const SellPage = () => {
     const normalizedPhone = formData.sellerPhone.replace(/\D/g, "").replace(/^91(\d{10})$/, "$1");
     const phoneValid = /^[6-9]\d{9}$/.test(normalizedPhone);
     const email = formData.sellerEmail.trim();
-    const emailValid = !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
     if (!Number.isFinite(sizeSqft) || sizeSqft <= 0 || !Number.isFinite(priceLakhs) || priceLakhs < 0) {
       toast({ title: "Invalid Numeric Values", description: "Check size and price values.", variant: "destructive" });
@@ -344,7 +344,7 @@ const SellPage = () => {
       return;
     }
     if (!emailValid) {
-      toast({ title: "Invalid Seller Email", description: "Enter a valid email address.", variant: "destructive" });
+      toast({ title: "Invalid Seller Email", description: "Enter your registered seller email address.", variant: "destructive" });
       return;
     }
     if (formData.description.trim().length < 30) {
@@ -942,7 +942,7 @@ const SellPage = () => {
                           <Mail className="w-4 h-4 absolute left-3 top-3.5 text-muted-foreground" />
                           <Input
                             className="pl-9"
-                            placeholder="Seller email"
+                            placeholder="Seller email *"
                             value={formData.sellerEmail}
                             onChange={(e) => setFormData({ ...formData, sellerEmail: e.target.value })}
                             disabled={isLoading}

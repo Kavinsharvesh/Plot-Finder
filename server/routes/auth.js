@@ -21,6 +21,13 @@ router.post('/register', async (req, res) => {
         // Check if user already exists
         const existingUser = await User.findOne({ email: normalizedEmail });
         if (existingUser) {
+            if (!existingUser.isActive) {
+                return res.status(403).json({
+                    message: existingUser.removalReason
+                        ? `This email has been blocked from signup. Reason: ${existingUser.removalReason}`
+                        : 'This email has been blocked from signup. Contact support.',
+                });
+            }
             return res.status(400).json({ message: 'User already exists with this email' });
         }
 
@@ -74,7 +81,11 @@ router.post('/login', async (req, res) => {
         }
 
         if (!user.isActive) {
-            return res.status(403).json({ message: 'Account has been deactivated. Contact support.' });
+            return res.status(403).json({
+                message: user.removalReason
+                    ? `Account removed by admin. Reason: ${user.removalReason}`
+                    : 'Account has been deactivated. Contact support.',
+            });
         }
 
         // Check password

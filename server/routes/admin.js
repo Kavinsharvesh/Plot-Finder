@@ -7,6 +7,7 @@ const Property = require('../models/Property');
 const SellerApplication = require('../models/SellerApplication');
 const { protect, admin } = require('../middleware/auth');
 const { paginate } = require('../utils/pagination');
+const { sendMail } = require('../utils/mailer');
 
 const router = express.Router();
 
@@ -162,14 +163,29 @@ router.get('/users', async (req, res) => {
 // PUT /api/admin/users/:id — update user (role, status)
 router.put('/users/:id', async (req, res) => {
     try {
-        const { role, isActive } = req.body;
+        const { role, isActive, removeReason } = req.body;
         const updateData = {};
 
-        if (role && ['user', 'admin'].includes(role)) {
+        if (role && ['user', 'seller', 'admin'].includes(role)) {
             updateData.role = role;
         }
         if (typeof isActive === 'boolean') {
             updateData.isActive = isActive;
+        }
+
+        if (isActive === false) {
+            if (!String(removeReason || '').trim()) {
+                return res.status(400).json({ message: 'Removal reason is required when removing a user' });
+            }
+            updateData.removalReason = String(removeReason).trim();
+            updateData.removedAt = new Date();
+            updateData.removedBy = req.user._id;
+        }
+
+        if (isActive === true) {
+            updateData.removalReason = '';
+            updateData.removedAt = null;
+            updateData.removedBy = null;
         }
 
         if (Object.keys(updateData).length === 0) {
@@ -184,6 +200,22 @@ router.put('/users/:id', async (req, res) => {
 
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
+        }
+
+        if (typeof isActive === 'boolean' && isActive === false) {
+            try {
+                await sendMail({
+                    to: user.email,
+                    subject: 'Your PlotsFinder account has been removed',
+                    html: `
+                        <p>Your PlotsFinder account has been removed by the admin team.</p>
+                        <p><strong>Reason:</strong> ${user.removalReason}</p>
+                        <p>This email address can no longer be used to login or create a new account.</p>
+                    `,
+                });
+            } catch (mailError) {
+                console.error('Remove user mail failed:', mailError.message);
+            }
         }
 
         res.json(user);

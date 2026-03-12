@@ -37,6 +37,17 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: true,
     },
+    removalReason: {
+        type: String,
+        default: '',
+        trim: true,
+    },
+    removedAt: Date,
+    removedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+    },
     favorites: [{
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Listing',

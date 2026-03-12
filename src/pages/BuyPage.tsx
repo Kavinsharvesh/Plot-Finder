@@ -26,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { fetchListings, isAuthenticated, submitContact } from "@/lib/api";
+import { fetchListings, getStoredUser, isAuthenticated, submitContact } from "@/lib/api";
 import { tamilNaduDistricts } from "@/data/tnMarketplace";
 import { toast } from "sonner";
 
@@ -106,6 +106,7 @@ const BuyPage = () => {
   const [isSubmittingContact, setIsSubmittingContact] = useState(false);
   const [page, setPage] = useState(1);
   const loggedIn = isAuthenticated();
+  const storedUser = getStoredUser();
 
   useEffect(() => {
     const saved = localStorage.getItem(SHORTLIST_KEY);
@@ -279,9 +280,9 @@ const BuyPage = () => {
     setActiveContactId(listing._id);
     setContactType(type);
     setContactDraft({
-      name: "",
-      email: "",
-      phone: "",
+      name: storedUser?.name || "",
+      email: storedUser?.email || "",
+      phone: storedUser?.phone || "",
       message:
         type === "visit"
           ? `I want to schedule a site visit for ${listing.title} in ${listing.locality}.`

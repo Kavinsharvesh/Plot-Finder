@@ -1,18 +1,30 @@
 const express = require('express');
 const Contact = require('../models/Contact');
+const User = require('../models/User');
 const { protect, admin } = require('../middleware/auth');
 const { paginate } = require('../utils/pagination');
 
 const router = express.Router();
+const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 
 // POST /api/contact — submit an inquiry
 router.post('/', async (req, res) => {
     try {
         const { name, email, phone, message, plotId } = req.body;
+        const normalizedEmail = String(email || '').trim().toLowerCase();
+
+        if (!normalizedEmail || !EMAIL_REGEX.test(normalizedEmail)) {
+            return res.status(400).json({ message: 'Please enter a valid buyer email address' });
+        }
+
+        const buyer = await User.findOne({ email: normalizedEmail }).select('_id');
+        if (!buyer) {
+            return res.status(400).json({ message: 'Buyer email does not exist. Please use your registered email address.' });
+        }
 
         const contact = await Contact.create({
             name,
-            email,
+            email: normalizedEmail,
             phone,
             message,
             plotId,

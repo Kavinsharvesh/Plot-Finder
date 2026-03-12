@@ -1,5 +1,6 @@
 const express = require('express');
 const Listing = require('../models/Listing');
+const User = require('../models/User');
 const { protect, admin } = require('../middleware/auth');
 const { paginate } = require('../utils/pagination');
 const uploadListingFiles = require('../middleware/uploadListingFiles');
@@ -8,6 +9,7 @@ const { sendMail } = require('../utils/mailer');
 const router = express.Router();
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:8080';
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'bommu2711raj@gmail.com').toLowerCase();
+const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 
 const parseMaybeNumber = (value) => {
     if (value === undefined || value === null || value === '') return undefined;
@@ -28,6 +30,8 @@ const parseAmenities = (raw) => {
     }
     return [];
 };
+
+const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
 
 // GET /api/listings/stats - public stats for homepage
 router.get('/stats', async (req, res) => {
@@ -116,6 +120,20 @@ router.post(
                 sellerEmail,
             } = req.body;
 
+            const normalizedSellerEmail = normalizeEmail(sellerEmail);
+            if (!normalizedSellerEmail || !EMAIL_REGEX.test(normalizedSellerEmail)) {
+                return res.status(400).json({ message: 'Seller email is required and must be valid' });
+            }
+
+            const sellerUser = await User.findOne({ email: normalizedSellerEmail }).select('_id email');
+            if (!sellerUser) {
+                return res.status(400).json({ message: 'Seller email does not exist. Please use your registered email address.' });
+            }
+
+            if (sellerUser.email !== req.user.email) {
+                return res.status(403).json({ message: 'Seller email must match your logged-in account email' });
+            }
+
             const normalizedSizeSqft = Number(sizeSqft);
             const normalizedPriceLakhs = Number(priceLakhs);
             const duplicate = await Listing.findOne({
@@ -157,7 +175,7 @@ router.post(
                 description,
                 sellerName,
                 sellerPhone,
-                sellerEmail,
+                sellerEmail: normalizedSellerEmail,
                 userId: req.user._id,
             });
 
@@ -297,6 +315,24 @@ router.put('/:id', protect, async (req, res) => {
 
         if (listing.userId.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
             return res.status(403).json({ message: 'Not authorized to update this listing' });
+        }
+
+        if (Object.prototype.hasOwnProperty.call(req.body, 'sellerEmail')) {
+            const normalizedSellerEmail = normalizeEmail(req.body.sellerEmail);
+            if (!normalizedSellerEmail || !EMAIL_REGEX.test(normalizedSellerEmail)) {
+                return res.status(400).json({ message: 'Seller email is required and must be valid' });
+            }
+
+            const sellerUser = await User.findOne({ email: normalizedSellerEmail }).select('_id email');
+            if (!sellerUser) {
+                return res.status(400).json({ message: 'Seller email does not exist. Please use your registered email address.' });
+            }
+
+            if (req.user.role !== 'admin' && sellerUser.email !== req.user.email) {
+                return res.status(403).json({ message: 'Seller email must match your logged-in account email' });
+            }
+
+            req.body.sellerEmail = normalizedSellerEmail;
         }
 
         const updatedListing = await Listing.findByIdAndUpdate(req.params.id, req.body, {
