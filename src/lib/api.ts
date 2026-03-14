@@ -480,7 +480,7 @@ export const createListing = async (data: {
     sellerName: string;
     sellerPhone: string;
     sellerEmail?: string;
-}, files: { photos: File[]; approvalDocument: File }) => {
+}, files: { coverPhoto: File; photos: File[]; approvalDocument: File }) => {
     const user = getStoredUser();
     const formData = new FormData();
 
@@ -492,6 +492,8 @@ export const createListing = async (data: {
         }
         formData.append(key, String(value));
     });
+
+    formData.append('coverPhoto', files.coverPhoto);
 
     files.photos.forEach((file) => {
         formData.append('photos', file);

@@ -4,11 +4,9 @@ const User = require('../models/User');
 const { protect, admin } = require('../middleware/auth');
 const { paginate } = require('../utils/pagination');
 const uploadListingFiles = require('../middleware/uploadListingFiles');
-const { sendMail } = require('../utils/mailer');
+const geocodeAddress = require('../utils/geocodeAddress');
 
 const router = express.Router();
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:8080';
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'bommu2711raj@gmail.com').toLowerCase();
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 
 const parseMaybeNumber = (value) => {
@@ -70,22 +68,23 @@ router.post(
     '/',
     protect,
     uploadListingFiles.fields([
+        { name: 'coverPhoto', maxCount: 1 },
         { name: 'photos', maxCount: 10 },
         { name: 'approvalDocument', maxCount: 1 },
     ]),
     async (req, res) => {
         try {
-            if (!req.user || !['seller', 'admin'].includes(req.user.role)) {
-                return res.status(403).json({ message: 'Only approved sellers can add listings' });
-            }
             const files = req.files || {};
-            const photos = Array.isArray(files.photos)
+            const coverPhoto = Array.isArray(files.coverPhoto) ? files.coverPhoto[0] : null;
+            const galleryPhotos = Array.isArray(files.photos)
                 ? files.photos.map((file) => `/uploads/listings/${file.filename}`)
                 : [];
             const approvalDocument = Array.isArray(files.approvalDocument) ? files.approvalDocument[0] : null;
+            const coverPhotoUrl = coverPhoto ? `/uploads/listings/${coverPhoto.filename}` : '';
+            const allPhotos = [coverPhotoUrl, ...galleryPhotos].filter(Boolean);
 
-            if (!photos.length) {
-                return res.status(400).json({ message: 'At least one plot photo is required' });
+            if (!coverPhoto) {
+                return res.status(400).json({ message: 'A main cover photo is required' });
             }
 
             if (!approvalDocument) {
@@ -99,6 +98,7 @@ router.post(
                 longitude,
                 imageUrl,
                 locality,
+                postalCode,
                 district,
                 plotType,
                 size,
@@ -125,12 +125,7 @@ router.post(
                 return res.status(400).json({ message: 'Seller email is required and must be valid' });
             }
 
-            const sellerUser = await User.findOne({ email: normalizedSellerEmail }).select('_id email');
-            if (!sellerUser) {
-                return res.status(400).json({ message: 'Seller email does not exist. Please use your registered email address.' });
-            }
-
-            if (sellerUser.email !== req.user.email) {
+            if (normalizedSellerEmail !== req.user.email && req.user.role !== 'admin') {
                 return res.status(403).json({ message: 'Seller email must match your logged-in account email' });
             }
 
@@ -147,16 +142,39 @@ router.post(
                 return res.status(409).json({ message: 'Duplicate plot listing detected.' });
             }
 
+            let resolvedLatitude = parseMaybeNumber(latitude);
+            let resolvedLongitude = parseMaybeNumber(longitude);
+            if (resolvedLatitude === undefined || resolvedLongitude === undefined) {
+                const geocoded = await geocodeAddress({
+                    location,
+                    locality,
+                    district,
+                    landmark,
+                    postalCode,
+                });
+                if (geocoded) {
+                    resolvedLatitude = geocoded.latitude;
+                    resolvedLongitude = geocoded.longitude;
+                }
+            }
+
+            if (resolvedLatitude === undefined || resolvedLongitude === undefined) {
+                return res.status(400).json({
+                    message: 'We could not confirm this plot location from the district and area provided. Please enter the exact latitude and longitude.',
+                });
+            }
+
             const listing = await Listing.create({
                 title,
                 location,
-                latitude: parseMaybeNumber(latitude),
-                longitude: parseMaybeNumber(longitude),
-                imageUrl,
-                photos,
-                images: photos,
+                latitude: resolvedLatitude,
+                longitude: resolvedLongitude,
+                imageUrl: coverPhotoUrl || imageUrl,
+                photos: allPhotos,
+                images: allPhotos,
                 approvalDocumentUrl: `/uploads/listings/${approvalDocument.filename}`,
                 locality,
+                postalCode,
                 district,
                 plotType,
                 size,
@@ -177,67 +195,11 @@ router.post(
                 sellerPhone,
                 sellerEmail: normalizedSellerEmail,
                 userId: req.user._id,
+                status: 'approved',
             });
 
-            const adminReviewPath = `/admin/review?listingId=${listing._id}`;
-            const loginRedirect = encodeURIComponent(adminReviewPath);
-            const reviewLink = `${FRONTEND_URL}/login?redirect=${loginRedirect}&intent=admin-approval&email=${encodeURIComponent(ADMIN_EMAIL)}`;
-            try {
-                await sendMail({
-                    to: ADMIN_EMAIL,
-                    subject: `New listing submitted for approval: ${listing.title}`,
-                    html: `
-                        <div style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.6;">
-                          <h2 style="margin-bottom: 8px;">New Plot Listing Submitted</h2>
-                          <p style="margin-top: 0;">A seller has submitted a listing that requires admin approval.</p>
-
-                          <table style="border-collapse: collapse; width: 100%; max-width: 640px; margin: 12px 0;">
-                            <tr>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">Title</td>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb;">${listing.title}</td>
-                            </tr>
-                            <tr>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">District / Locality</td>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb;">${listing.district} / ${listing.locality}</td>
-                            </tr>
-                            <tr>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">Plot Type</td>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb;">${listing.plotType}</td>
-                            </tr>
-                            <tr>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">Size</td>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb;">${listing.sizeSqft} sqft</td>
-                            </tr>
-                            <tr>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">Price</td>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb;">Rs ${listing.priceLakhs} Lakhs</td>
-                            </tr>
-                            <tr>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">Seller</td>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb;">${listing.sellerName} (${listing.sellerPhone})</td>
-                            </tr>
-                            <tr>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: 600;">Submitted At</td>
-                              <td style="padding: 8px; border: 1px solid #e5e7eb;">${new Date(listing.createdAt).toLocaleString("en-IN")}</td>
-                            </tr>
-                          </table>
-
-                          <a href="${reviewLink}" style="display: inline-block; background: #f59e0b; color: #111827; text-decoration: none; font-weight: 700; padding: 10px 16px; border-radius: 8px;">
-                            Review for Approval
-                          </a>
-
-                          <p style="margin-top: 12px; font-size: 12px; color: #6b7280;">
-                            This link opens admin login first. After password verification, it takes you directly to this listing.
-                          </p>
-                        </div>
-                    `,
-                });
-            } catch (mailError) {
-                console.error("Listing created but notification email failed:", mailError.message);
-            }
-
             res.status(201).json({
-                message: 'Listing submitted successfully! Our team will review it shortly.',
+                message: 'Listing submitted successfully and published live.',
                 listing,
             });
         } catch (error) {
@@ -333,6 +295,36 @@ router.put('/:id', protect, async (req, res) => {
             }
 
             req.body.sellerEmail = normalizedSellerEmail;
+        }
+
+        const mergedLocation = {
+            location: Object.prototype.hasOwnProperty.call(req.body, 'location') ? req.body.location : listing.location,
+            locality: Object.prototype.hasOwnProperty.call(req.body, 'locality') ? req.body.locality : listing.locality,
+            district: Object.prototype.hasOwnProperty.call(req.body, 'district') ? req.body.district : listing.district,
+            landmark: Object.prototype.hasOwnProperty.call(req.body, 'landmark') ? req.body.landmark : listing.landmark,
+            postalCode: Object.prototype.hasOwnProperty.call(req.body, 'postalCode') ? req.body.postalCode : listing.postalCode,
+        };
+
+        const providedLatitude = Object.prototype.hasOwnProperty.call(req.body, 'latitude')
+            ? parseMaybeNumber(req.body.latitude)
+            : listing.latitude;
+        const providedLongitude = Object.prototype.hasOwnProperty.call(req.body, 'longitude')
+            ? parseMaybeNumber(req.body.longitude)
+            : listing.longitude;
+
+        if (providedLatitude === undefined || providedLongitude === undefined) {
+            const geocoded = await geocodeAddress(mergedLocation);
+            if (geocoded) {
+                req.body.latitude = geocoded.latitude;
+                req.body.longitude = geocoded.longitude;
+            } else {
+                return res.status(400).json({
+                    message: 'We could not confirm this plot location from the district and area provided. Please enter the exact latitude and longitude.',
+                });
+            }
+        } else {
+            req.body.latitude = providedLatitude;
+            req.body.longitude = providedLongitude;
         }
 
         const updatedListing = await Listing.findByIdAndUpdate(req.params.id, req.body, {

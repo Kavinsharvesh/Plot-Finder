@@ -19,9 +19,9 @@ const storage = multer.diskStorage({
 });
 
 const fileFilter = (req, file, cb) => {
-    if (file.fieldname === 'photos') {
+    if (file.fieldname === 'coverPhoto' || file.fieldname === 'photos') {
         const isImage = /^image\/(jpeg|jpg|png|webp)$/i.test(file.mimetype);
-        if (!isImage) return cb(new Error('Only JPG, PNG, and WEBP images are allowed for photos'));
+        if (!isImage) return cb(new Error('Only JPG, PNG, and WEBP images are allowed for listing photos'));
     }
 
     if (file.fieldname === 'approvalDocument') {
@@ -38,7 +38,7 @@ const uploadListingFiles = multer({
     fileFilter,
     limits: {
         fileSize: 10 * 1024 * 1024,
-        files: 11,
+        files: 12,
     },
 });
 

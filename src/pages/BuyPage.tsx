@@ -27,11 +27,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchListings, getStoredUser, isAuthenticated, submitContact } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/media";
 import { tamilNaduDistricts } from "@/data/tnMarketplace";
 import { toast } from "sonner";
 
 type ListingStatus = "pending" | "approved" | "rejected";
-type PlotType = "residential" | "commercial" | "agricultural" | "industrial";
+type PlotType =
+  | "residential"
+  | "commercial"
+  | "agricultural"
+  | "industrial"
+  | "villa_plot"
+  | "farm_land"
+  | "gated_community_plot"
+  | "corner_plot";
 type PossessionStatus = "ready_to_register" | "ready_to_construct" | "under_development";
 type SortMode = "latest" | "price_low" | "price_high" | "size_low" | "size_high";
 
@@ -44,6 +53,8 @@ interface BuyerListing {
   latitude?: number;
   longitude?: number;
   imageUrl?: string;
+  images?: string[];
+  photos?: string[];
   plotType: PlotType;
   sizeSqft: number;
   priceLakhs: number;
@@ -72,7 +83,6 @@ const possessionLabel: Record<PossessionStatus, string> = {
 
 const SHORTLIST_KEY = "plotsfinder_shortlist";
 const PAGE_SIZE = 6;
-
 const BuyPage = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -375,6 +385,10 @@ const BuyPage = () => {
                 <SelectItem value="commercial">Commercial</SelectItem>
                 <SelectItem value="agricultural">Agricultural</SelectItem>
                 <SelectItem value="industrial">Industrial</SelectItem>
+                <SelectItem value="villa_plot">Villa Plot</SelectItem>
+                <SelectItem value="farm_land">Farm Land</SelectItem>
+                <SelectItem value="gated_community_plot">Gated Community Plot</SelectItem>
+                <SelectItem value="corner_plot">Corner Plot</SelectItem>
               </SelectContent>
             </Select>
             <Select value={sortBy} onValueChange={(value) => setSortBy(value as SortMode)}>
@@ -593,18 +607,26 @@ const BuyPage = () => {
                   const shortlisted = shortlistIds.includes(plot._id);
                   const inCompare = compareIds.includes(plot._id);
                   const isContactOpen = activeContactId === plot._id;
+                  const coverImage = resolveMediaUrl(plot.imageUrl || plot.images?.[0] || plot.photos?.[0]);
 
                   return (
                     <Card key={plot._id} className="overflow-hidden border border-slate-200 bg-white">
                       <CardContent className="p-0">
                         <div className="grid md:grid-cols-[270px_1fr]">
-                          <div className="relative min-h-[250px] bg-gradient-to-br from-slate-800 to-slate-900 flex flex-col justify-between p-4">
-                            <span className="inline-flex w-fit rounded-full bg-amber-400/20 px-2 py-1 text-xs font-semibold text-amber-300 uppercase">
-                              {plot.plotType}
-                            </span>
-                            <div>
-                              <p className="text-sm text-muted-foreground">Posted: {new Date(plot.createdAt).toLocaleDateString()}</p>
-                              <p className="text-3xl font-bold mt-1 text-amber-300">Rs {plot.priceLakhs} L</p>
+                          <div className="relative min-h-[250px] overflow-hidden bg-slate-200">
+                            {coverImage ? (
+                              <img src={coverImage} alt={plot.title} className="absolute inset-0 h-full w-full object-cover" />
+                            ) : (
+                              <div className="absolute inset-0 bg-gradient-to-br from-slate-800 to-slate-900" />
+                            )}
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-black/10 p-4 flex flex-col justify-between">
+                              <span className="inline-flex w-fit rounded-full bg-amber-400/90 px-2 py-1 text-xs font-semibold text-slate-900 uppercase">
+                                {plot.plotType}
+                              </span>
+                              <div className="text-white">
+                                <p className="text-sm text-white/80">Posted: {new Date(plot.createdAt).toLocaleDateString()}</p>
+                                <p className="text-3xl font-bold mt-1">Rs {plot.priceLakhs} L</p>
+                              </div>
                             </div>
                           </div>
 

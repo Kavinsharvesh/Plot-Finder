@@ -1,7 +1,6 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-const SellerApplication = require('../models/SellerApplication');
 const { protect } = require('../middleware/auth');
 
 const router = express.Router();
@@ -14,7 +13,7 @@ const generateToken = (id) => {
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
     try {
-        const { name, email, phone, password, sellerIntent } = req.body;
+        const { name, email, phone, password } = req.body;
         const normalizedEmail = String(email || '').trim().toLowerCase();
         const normalizedPhone = String(phone || '').replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
 
@@ -31,24 +30,8 @@ router.post('/register', async (req, res) => {
             return res.status(400).json({ message: 'User already exists with this email' });
         }
 
-        let role = 'user';
-        if (sellerIntent === true || sellerIntent === 'true') {
-            const approvedRequest = await SellerApplication.findOne({
-                email: normalizedEmail,
-                phone: normalizedPhone,
-                status: 'approved',
-            }).sort({ reviewedAt: -1, createdAt: -1 });
-
-            if (!approvedRequest) {
-                return res.status(403).json({
-                    message: 'Seller signup not approved yet. Submit seller verification and wait for admin approval.',
-                });
-            }
-            role = 'seller';
-        }
-
         // Create new user
-        const user = await User.create({ name, email: normalizedEmail, phone: normalizedPhone, password, role });
+        const user = await User.create({ name, email: normalizedEmail, phone: normalizedPhone, password, role: 'user' });
 
         res.status(201).json({
             _id: user._id,
@@ -71,7 +54,7 @@ router.post('/register', async (req, res) => {
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
     try {
-        const { email, password, sellerIntent } = req.body;
+        const { email, password } = req.body;
         const normalizedEmail = String(email || '').trim().toLowerCase();
 
         // Find user by email
@@ -92,26 +75,6 @@ router.post('/login', async (req, res) => {
         const isMatch = await user.comparePassword(password);
         if (!isMatch) {
             return res.status(401).json({ message: 'Invalid email or password' });
-        }
-
-        if (sellerIntent === true || sellerIntent === 'true') {
-            if (user.role !== 'seller') {
-                return res.status(403).json({
-                    message: 'Seller login is allowed only for approved seller accounts.',
-                });
-            }
-
-            const normalizedPhone = String(user.phone || '').replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
-            const approvedRequest = await SellerApplication.findOne({
-                email: user.email,
-                phone: normalizedPhone,
-                status: 'approved',
-            });
-            if (!approvedRequest) {
-                return res.status(403).json({
-                    message: 'Seller approval not found for this account. Contact admin.',
-                });
-            }
         }
 
         // Update last login

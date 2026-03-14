@@ -41,13 +41,17 @@ const listingSchema = new mongoose.Schema({
         required: [true, 'Locality is required'],
         trim: true,
     },
+    postalCode: {
+        type: String,
+        trim: true,
+    },
     district: {
         type: String,
         required: [true, 'District is required'],
     },
     plotType: {
         type: String,
-        enum: ['residential', 'commercial', 'agricultural', 'industrial'],
+        enum: ['residential', 'commercial', 'agricultural', 'industrial', 'villa_plot', 'farm_land', 'gated_community_plot', 'corner_plot'],
         required: [true, 'Plot type is required'],
     },
     size: {

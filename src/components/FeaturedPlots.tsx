@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { MapPin, ArrowRight, Ruler, Loader2, ImageOff } from "lucide-react";
 import { tnSamplePlots } from "@/data/tnMarketplace";
 import { fetchListings } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/media";
 
 const zones = ["All", "Residential", "Commercial", "Agricultural", "Farm"];
 
@@ -56,11 +57,11 @@ const FeaturedPlots = () => {
               sizeSqft: l.sizeSqft,
               priceLakhs: l.priceLakhs,
               image:
-                l.images && l.images.length > 0
-                  ? l.images[0].startsWith("/")
-                    ? `http://localhost:5001${l.images[0]}`
-                    : l.images[0]
-                  : l.imageUrl || undefined,
+                l.imageUrl
+                  ? resolveMediaUrl(l.imageUrl)
+                  : l.images && l.images.length > 0
+                  ? resolveMediaUrl(l.images[0])
+                  : undefined,
               source: "api" as const,
             }))
           );
