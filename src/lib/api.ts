@@ -541,6 +541,48 @@ export const fetchListingById = async (id: string) => {
     return json;
 };
 
+export interface ProximityPlace {
+    id: string;
+    name: string;
+    category: 'school' | 'hospital' | 'railway_station' | 'bus_stop' | 'mall';
+    categoryLabel: string;
+    color: string;
+    latitude: number;
+    longitude: number;
+    distanceKm: number;
+    address?: string;
+}
+
+export interface ProximityGroup {
+    key: ProximityPlace['category'];
+    label: string;
+    color: string;
+    items: ProximityPlace[];
+}
+
+export interface ListingProximityResponse {
+    listing: {
+        _id: string;
+        title: string;
+        location: string;
+        locality: string;
+        district: string;
+        latitude: number;
+        longitude: number;
+    };
+    radiusKm: number;
+    total: number;
+    groups: ProximityGroup[];
+    places: ProximityPlace[];
+}
+
+export const fetchListingProximity = async (id: string, radiusKm = 5): Promise<ListingProximityResponse> => {
+    const res = await fetch(`${API_BASE}/listings/${id}/proximity?radiusKm=${radiusKm}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch listing proximity');
+    return json;
+};
+
 export const fetchMyListings = async () => {
     const res = await fetch(`${API_BASE}/listings/my-listings`, {
         headers: authHeaders(),

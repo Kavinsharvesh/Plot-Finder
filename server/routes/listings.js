@@ -5,6 +5,7 @@ const { protect, admin } = require('../middleware/auth');
 const { paginate } = require('../utils/pagination');
 const uploadListingFiles = require('../middleware/uploadListingFiles');
 const geocodeAddress = require('../utils/geocodeAddress');
+const { fetchNearbyPlaces } = require('../services/proximitySearch');
 
 const router = express.Router();
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
@@ -244,6 +245,47 @@ router.get('/', async (req, res) => {
     } catch (error) {
         console.error('Fetch listings error:', error);
         res.status(500).json({ message: 'Server error fetching listings' });
+    }
+});
+
+// GET /api/listings/:id/proximity - nearby places around a plot
+router.get('/:id/proximity', async (req, res) => {
+    try {
+        const listing = await Listing.findById(req.params.id).select('title latitude longitude locality district location');
+
+        if (!listing) {
+            return res.status(404).json({ message: 'Listing not found' });
+        }
+
+        if (typeof listing.latitude !== 'number' || typeof listing.longitude !== 'number') {
+            return res.status(400).json({ message: 'This listing does not have map coordinates for proximity analysis' });
+        }
+
+        const radiusKm = Math.max(1, Math.min(25, Number(req.query.radiusKm) || 5));
+        const proximity = await fetchNearbyPlaces({
+            latitude: listing.latitude,
+            longitude: listing.longitude,
+            radiusKm,
+        });
+
+        res.json({
+            listing: {
+                _id: listing._id,
+                title: listing.title,
+                location: listing.location,
+                locality: listing.locality,
+                district: listing.district,
+                latitude: listing.latitude,
+                longitude: listing.longitude,
+            },
+            ...proximity,
+        });
+    } catch (error) {
+        console.error('Listing proximity error:', error);
+        if (error.name === 'CastError') {
+            return res.status(400).json({ message: 'Invalid listing ID' });
+        }
+        res.status(500).json({ message: 'Server error fetching proximity analysis' });
     }
 });
 

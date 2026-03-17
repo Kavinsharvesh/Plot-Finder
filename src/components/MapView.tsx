@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { fetchListings } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/media";
 import { tamilNaduDistricts } from "@/data/tnMarketplace";
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || "";
@@ -28,6 +29,9 @@ interface MapListing {
   priceLakhs: number;
   sizeSqft: number;
   plotType: string;
+  imageUrl?: string;
+  images?: string[];
+  photos?: string[];
   latitude?: number;
   longitude?: number;
 }
@@ -73,12 +77,44 @@ const DISTRICT_CENTERS: Record<string, [number, number]> = {
   Virudhunagar: [77.9579, 9.586],
 };
 
+const normalizeText = (value?: string | number | null) =>
+  String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+
+const isDistrictSearch = (query: string) => {
+  if (!query) return false;
+  return tamilNaduDistricts.some((district) => {
+    const normalizedDistrict = normalizeText(district);
+    return normalizedDistrict.includes(query) || query.includes(normalizedDistrict);
+  });
+};
+
+const getListingCoordinates = (item: MapListing): [number, number] => {
+  const fallback = DISTRICT_CENTERS[item.district] || [78.6569, 11.1271];
+  const lng = typeof item.longitude === "number" && Number.isFinite(item.longitude) ? item.longitude : fallback[0];
+  const lat = typeof item.latitude === "number" && Number.isFinite(item.latitude) ? item.latitude : fallback[1];
+  return [lng, lat];
+};
+
+const hasExactCoordinates = (item: MapListing) =>
+  typeof item.longitude === "number" &&
+  Number.isFinite(item.longitude) &&
+  typeof item.latitude === "number" &&
+  Number.isFinite(item.latitude);
+
+const getListingImage = (item: MapListing) => {
+  const candidates = [item.imageUrl, ...(item.images || []), ...(item.photos || [])]
+    .map((value) => resolveMediaUrl(value))
+    .filter(Boolean) as string[];
+  return candidates[0];
+};
+
 const toFeatureCollection = (items: MapListing[]): GeoJSON.FeatureCollection => ({
   type: "FeatureCollection",
   features: items.map((item) => {
-    const fallback = DISTRICT_CENTERS[item.district] || [78.6569, 11.1271];
-    const lng = typeof item.longitude === "number" ? item.longitude : fallback[0];
-    const lat = typeof item.latitude === "number" ? item.latitude : fallback[1];
+    const [lng, lat] = getListingCoordinates(item);
     return {
       type: "Feature",
       geometry: { type: "Point", coordinates: [lng, lat] },
@@ -88,6 +124,7 @@ const toFeatureCollection = (items: MapListing[]): GeoJSON.FeatureCollection => 
         locality: item.locality,
         district: item.district,
         priceLakhs: item.priceLakhs,
+        hasExactLocation: hasExactCoordinates(item),
       },
     };
   }),
@@ -96,6 +133,8 @@ const toFeatureCollection = (items: MapListing[]): GeoJSON.FeatureCollection => 
 const MapView = () => {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
+  const popupRef = useRef<mapboxgl.Popup | null>(null);
+  const hasAutoFitRef = useRef(false);
   const [params, setParams] = useSearchParams();
 
   const [district, setDistrict] = useState(params.get("district") || "all");
@@ -104,14 +143,20 @@ const MapView = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const listings = useMemo(() => {
+    const normalizedQuery = normalizeText(query);
+    const normalizedDistrict = normalizeText(district);
+    const districtDrivenSearch = isDistrictSearch(normalizedQuery);
+
     return allListings
-      .filter((item) => (district === "all" ? true : item.district === district))
+      .filter((item) =>
+        normalizedDistrict === "all" || districtDrivenSearch
+          ? true
+          : normalizeText(item.district) === normalizedDistrict
+      )
       .filter((item) => {
-        if (!query.trim()) return true;
-        const q = query.trim().toLowerCase();
-        return [item.title, item.locality, item.district, item.location]
-          .filter(Boolean)
-          .some((value) => value.toLowerCase().includes(q));
+        if (!normalizedQuery) return true;
+        return [item.title, item.locality, item.district, item.location, item.plotType]
+          .some((value) => normalizeText(value).includes(normalizedQuery));
       });
   }, [allListings, district, query]);
 
@@ -130,11 +175,12 @@ const MapView = () => {
         setAllListings([]);
       }
     };
-    load();
+    void load();
   }, []);
 
   useEffect(() => {
     if (!mapContainer.current) return;
+
     const map = new mapboxgl.Map({
       container: mapContainer.current,
       style: "mapbox://styles/mapbox/satellite-streets-v12",
@@ -142,7 +188,15 @@ const MapView = () => {
       zoom: 6.2,
       minZoom: 5.6,
     });
+
     mapRef.current = map;
+    popupRef.current = new mapboxgl.Popup({
+      closeButton: true,
+      closeOnClick: false,
+      offset: 18,
+      maxWidth: "290px",
+    });
+
     map.addControl(new mapboxgl.NavigationControl(), "bottom-right");
 
     map.on("load", () => {
@@ -152,43 +206,142 @@ const MapView = () => {
         type: "circle",
         source: "listing-points",
         paint: {
-          "circle-color": "#f59e0b",
+          "circle-color": [
+            "case",
+            ["boolean", ["get", "hasExactLocation"], false],
+            "#f59e0b",
+            "#94a3b8",
+          ],
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 1.8,
           "circle-radius": 7,
         },
       });
 
-      map.on("click", "listing-points-circle", (e) => {
-        const id = e.features?.[0]?.properties?.id;
+      map.on("click", "listing-points-circle", (event) => {
+        const id = event.features?.[0]?.properties?.id;
         if (id) setSelectedId(String(id));
       });
 
       map.on("mouseenter", "listing-points-circle", () => {
         map.getCanvas().style.cursor = "pointer";
       });
+
       map.on("mouseleave", "listing-points-circle", () => {
         map.getCanvas().style.cursor = "";
       });
     });
 
-    return () => map.remove();
+    return () => {
+      popupRef.current?.remove();
+      popupRef.current = null;
+      map.remove();
+    };
   }, []);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.getSource("listing-points")) return;
-    const src = map.getSource("listing-points") as mapboxgl.GeoJSONSource;
-    src.setData(toFeatureCollection(listings));
+    const source = map.getSource("listing-points") as mapboxgl.GeoJSONSource;
+    source.setData(toFeatureCollection(listings));
   }, [listings]);
 
   useEffect(() => {
     const map = mapRef.current;
+    if (!map || !map.getLayer("listing-points-circle")) return;
+
+    map.setPaintProperty("listing-points-circle", "circle-radius", [
+      "case",
+      ["==", ["get", "id"], selectedId || ""],
+      10,
+      7,
+    ]);
+  }, [selectedId]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || listings.length === 0 || selectedId) return;
+
+    const bounds = new mapboxgl.LngLatBounds();
+    listings.forEach((item) => {
+      const [lng, lat] = getListingCoordinates(item);
+      bounds.extend([lng, lat]);
+    });
+
+    if (listings.length === 1) {
+      map.flyTo({ center: bounds.getCenter(), zoom: 14, duration: 900 });
+      hasAutoFitRef.current = true;
+      return;
+    }
+
+    const shouldAnimate = hasAutoFitRef.current;
+    map.fitBounds(bounds, {
+      padding: 60,
+      maxZoom: 14,
+      duration: shouldAnimate ? 800 : 0,
+    });
+    hasAutoFitRef.current = true;
+  }, [listings, selectedId]);
+
+  useEffect(() => {
+    const map = mapRef.current;
     if (!map || !selectedListing) return;
-    const fallback = DISTRICT_CENTERS[selectedListing.district] || [78.6569, 11.1271];
-    const lng = typeof selectedListing.longitude === "number" ? selectedListing.longitude : fallback[0];
-    const lat = typeof selectedListing.latitude === "number" ? selectedListing.latitude : fallback[1];
+
+    const [lng, lat] = getListingCoordinates(selectedListing);
     map.flyTo({ center: [lng, lat], zoom: 14, duration: 1000 });
+  }, [selectedListing]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const popup = popupRef.current;
+    if (!map || !popup) return;
+
+    if (!selectedListing) {
+      popup.remove();
+      return;
+    }
+
+    const [lng, lat] = getListingCoordinates(selectedListing);
+    const imageUrl = getListingImage(selectedListing);
+
+    const root = document.createElement("div");
+    root.className = "overflow-hidden rounded-2xl bg-white text-slate-900";
+
+    if (imageUrl) {
+      const image = document.createElement("img");
+      image.src = imageUrl;
+      image.alt = selectedListing.title;
+      image.className = "h-32 w-full object-cover";
+      root.appendChild(image);
+    }
+
+    const content = document.createElement("div");
+    content.className = "p-3";
+
+    const title = document.createElement("p");
+    title.className = "text-sm font-semibold";
+    title.textContent = selectedListing.title;
+    content.appendChild(title);
+
+    const location = document.createElement("p");
+    location.className = "mt-1 text-xs text-slate-500";
+    location.textContent = `${selectedListing.locality}, ${selectedListing.district}`;
+    content.appendChild(location);
+
+    const details = document.createElement("p");
+    details.className = "mt-2 text-xs text-slate-600";
+    details.textContent = `${selectedListing.sizeSqft} sqft • Rs ${selectedListing.priceLakhs} L`;
+    content.appendChild(details);
+
+    const action = document.createElement("a");
+    action.href = `/plots/${selectedListing._id}`;
+    action.className =
+      "mt-3 inline-flex items-center rounded-xl bg-amber-400 px-3 py-2 text-xs font-semibold text-slate-950 no-underline";
+    action.textContent = "View Details";
+    content.appendChild(action);
+
+    root.appendChild(content);
+    popup.setLngLat([lng, lat]).setDOMContent(root).addTo(map);
   }, [selectedListing]);
 
   const applySearch = () => {
@@ -196,6 +349,7 @@ const MapView = () => {
     if (district !== "all") next.set("district", district);
     if (query.trim()) next.set("q", query.trim());
     setParams(next);
+    setSelectedId(null);
   };
 
   return (
@@ -203,24 +357,24 @@ const MapView = () => {
       className="relative flex bg-[#f4f4f4]"
       style={{ height: "calc(100vh - var(--header-height-active))" }}
     >
-      <div className="flex-1 relative">
+      <div className="relative flex-1">
         <motion.div
           initial={{ opacity: 0, y: -16 }}
           animate={{ opacity: 1, y: 0 }}
-          className="absolute top-4 left-4 right-4 md:right-auto z-10 bg-white border border-slate-200 backdrop-blur rounded-xl p-3 shadow-xl"
+          className="absolute top-4 left-4 right-4 z-10 rounded-xl border border-slate-200 bg-white p-3 shadow-xl backdrop-blur md:right-auto"
         >
-          <div className="grid md:grid-cols-[1fr_220px_auto] gap-2 md:min-w-[760px]">
-            <div className="flex items-center gap-2 bg-[#f4f4f4] rounded-lg px-3">
-              <Search className="w-4 h-4 text-muted-foreground" />
+          <div className="grid gap-2 md:min-w-[760px] md:grid-cols-[1fr_220px_auto]">
+            <div className="flex items-center gap-2 rounded-lg bg-[#f4f4f4] px-3">
+              <Search className="h-4 w-4 text-muted-foreground" />
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search by title, locality, district"
-                className="border-0 bg-transparent focus-visible:ring-0 text-foreground"
+                className="border-0 bg-transparent text-foreground focus-visible:ring-0"
               />
             </div>
             <Select value={district} onValueChange={setDistrict}>
-              <SelectTrigger className="bg-[#f4f4f4] border-slate-200 text-foreground">
+              <SelectTrigger className="border-slate-200 bg-[#f4f4f4] text-foreground">
                 <SelectValue placeholder="District" />
               </SelectTrigger>
               <SelectContent className="max-h-72">
@@ -232,54 +386,76 @@ const MapView = () => {
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={applySearch} className="bg-amber-400 text-slate-950 hover:bg-amber-300">Search</Button>
+            <Button onClick={applySearch} className="bg-amber-400 text-slate-950 hover:bg-amber-300">
+              Search
+            </Button>
           </div>
         </motion.div>
 
-        <div ref={mapContainer} className="w-full h-full" />
+        <div ref={mapContainer} className="h-full w-full" />
       </div>
 
-      <div className="w-[390px] max-w-[46vw] bg-white border-l border-slate-200 shadow-xl flex flex-col text-foreground">
-        <div className="p-4 border-b border-slate-200 bg-white">
-          <h3 className="font-semibold flex items-center gap-2">
-            <Layers className="w-4 h-4 text-amber-300" />
+      <div className="flex w-[390px] max-w-[46vw] flex-col border-l border-slate-200 bg-white text-foreground shadow-xl">
+        <div className="border-b border-slate-200 bg-white p-4">
+          <h3 className="flex items-center gap-2 font-semibold">
+            <Layers className="h-4 w-4 text-amber-500" />
             Plots on Map
           </h3>
-          <p className="text-xs text-muted-foreground mt-1">{listings.length} approved listings with map location.</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {listings.length} approved listings shown on the map.
+          </p>
         </div>
 
         <ScrollArea className="flex-1">
-          <div className="p-4 space-y-3">
+          <div className="space-y-3 p-4">
             {listings.map((plot) => (
               <div
                 key={plot._id}
-                className={`w-full text-left border rounded-xl p-3 transition-colors ${
+                className={`rounded-xl border p-3 transition-colors ${
                   selectedId === plot._id
                     ? "border-amber-400/70 bg-amber-400/10"
                     : "border-slate-200 hover:border-amber-400/50 hover:bg-slate-100"
                 }`}
               >
-                <div className="flex items-center justify-between mb-1 gap-2">
-                  <p className="font-semibold line-clamp-1">{plot.title}</p>
-                  <span className="text-xs bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <p className="line-clamp-1 font-semibold">{plot.title}</p>
+                  <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs text-emerald-700">
                     Rs {plot.priceLakhs} L
                   </span>
                 </div>
-                <p className="text-sm text-muted-foreground flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5" />
+
+                <p className="flex items-center gap-1 text-sm text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5" />
                   {plot.locality}, {plot.district}
                 </p>
-                <p className="text-sm mt-1 text-slate-700">{plot.sizeSqft} sqft • {plot.plotType}</p>
+
+                <p className="mt-1 text-sm text-slate-700">
+                  {plot.sizeSqft} sqft • {plot.plotType}
+                </p>
+
+                {!hasExactCoordinates(plot) && (
+                  <p className="mt-1 text-xs text-amber-700">
+                    Exact plot coordinates are missing, so this marker uses the district center.
+                  </p>
+                )}
+
                 <div className="mt-2 flex items-center justify-between">
-                  <button onClick={() => setSelectedId(plot._id)} className="text-xs text-slate-700 hover:text-foreground">
+                  <button
+                    onClick={() => setSelectedId(plot._id)}
+                    className="text-xs text-slate-700 hover:text-foreground"
+                  >
                     Focus on map
                   </button>
-                  <Link to={`/plots/${plot._id}`} className="inline-flex items-center gap-1 text-xs text-amber-300 hover:text-amber-200">
-                    View Details <ArrowRight className="w-3 h-3" />
+                  <Link
+                    to={`/plots/${plot._id}`}
+                    className="inline-flex items-center gap-1 text-xs text-amber-700 hover:text-amber-800"
+                  >
+                    View Details <ArrowRight className="h-3 w-3" />
                   </Link>
                 </div>
               </div>
             ))}
+
             {listings.length === 0 && (
               <div className="p-6 text-center text-muted-foreground">
                 No listings for this filter. Try another district or search.
@@ -293,5 +469,3 @@ const MapView = () => {
 };
 
 export default MapView;
-
-

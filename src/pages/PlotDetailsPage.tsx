@@ -3,20 +3,26 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import {
+  Bus,
   CalendarClock,
   ChevronLeft,
   ChevronRight,
+  GraduationCap,
+  Hospital,
+  LoaderCircle,
   MapPin,
   Phone,
   Ruler,
+  ShoppingBag,
   ShieldCheck,
   Tag,
+  TrainFront,
   User,
 } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
-import { fetchListingById, isAuthenticated } from "@/lib/api";
+import { fetchListingById, fetchListingProximity, isAuthenticated, type ListingProximityResponse, type ProximityPlace } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || "";
@@ -63,6 +69,42 @@ const formatPlotType = (value?: string) =>
     .map((item) => item.charAt(0).toUpperCase() + item.slice(1))
     .join(" ");
 
+const PROXIMITY_PAGE_SIZE = 5;
+
+const proximityIconMap = {
+  school: GraduationCap,
+  hospital: Hospital,
+  railway_station: TrainFront,
+  bus_stop: Bus,
+  mall: ShoppingBag,
+} satisfies Record<ProximityPlace["category"], typeof GraduationCap>;
+
+const toPlotFeatureCollection = (center: [number, number]): GeoJSON.FeatureCollection => ({
+  type: "FeatureCollection",
+  features: [
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: center },
+      properties: {},
+    },
+  ],
+});
+
+const toNearbyFeatureCollection = (places: ProximityPlace[]): GeoJSON.FeatureCollection => ({
+  type: "FeatureCollection",
+  features: places.map((place) => ({
+    type: "Feature",
+    geometry: { type: "Point", coordinates: [place.longitude, place.latitude] },
+    properties: {
+      id: place.id,
+      name: place.name,
+      category: place.category,
+      color: place.color,
+      distanceKm: place.distanceKm,
+    },
+  })),
+});
+
 const PlotDetailsPage = () => {
   const { plotId } = useParams();
   const navigate = useNavigate();
@@ -72,6 +114,11 @@ const PlotDetailsPage = () => {
   const [loading, setLoading] = useState(true);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [activeTab, setActiveTab] = useState<"photos" | "map">("photos");
+  const [proximity, setProximity] = useState<ListingProximityResponse | null>(null);
+  const [proximityLoading, setProximityLoading] = useState(false);
+  const [proximityError, setProximityError] = useState<string | null>(null);
+  const [selectedNearbyId, setSelectedNearbyId] = useState<string | null>(null);
+  const [proximityPages, setProximityPages] = useState<Record<string, number>>({});
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
 
@@ -92,11 +139,36 @@ const PlotDetailsPage = () => {
     void load();
   }, [plotId]);
 
+  useEffect(() => {
+    const loadProximity = async () => {
+      if (!plotId) return;
+      setProximityLoading(true);
+      setProximityError(null);
+      try {
+        const data = await fetchListingProximity(plotId, 5);
+        setProximity(data);
+      } catch (error) {
+        console.error("Failed to load proximity analysis", error);
+        setProximity(null);
+        setProximityError(error instanceof Error ? error.message : "Unable to load nearby places");
+      } finally {
+        setProximityLoading(false);
+      }
+    };
+
+    void loadProximity();
+  }, [plotId]);
+
   const center = useMemo(() => {
     if (!listing) return [78.6569, 11.1271] as [number, number];
     const fallback = districtFallbackCenter[listing.district] || [78.6569, 11.1271];
     return [listing.longitude ?? fallback[0], listing.latitude ?? fallback[1]] as [number, number];
   }, [listing]);
+
+  const selectedNearbyPlace = useMemo(
+    () => proximity?.places.find((place) => place.id === selectedNearbyId) || null,
+    [proximity, selectedNearbyId]
+  );
 
   const galleryImages = useMemo(() => {
     if (!listing) return [];
@@ -109,10 +181,26 @@ const PlotDetailsPage = () => {
   useEffect(() => {
     setActiveImageIndex(0);
     setActiveTab("photos");
+    setSelectedNearbyId(null);
+    setProximityPages({});
   }, [listing?._id]);
 
   useEffect(() => {
-    if (!listing || activeTab !== "map" || !mapContainerRef.current) return;
+    setProximityPages((current) => {
+      const next: Record<string, number> = {};
+
+      for (const group of proximity?.groups || []) {
+        const totalPages = Math.max(1, Math.ceil(group.items.length / PROXIMITY_PAGE_SIZE));
+        const currentPage = current[group.key] || 1;
+        next[group.key] = Math.min(currentPage, totalPages);
+      }
+
+      return next;
+    });
+  }, [proximity]);
+
+  useEffect(() => {
+    if (!listing || !mapContainerRef.current) return;
 
     if (!mapRef.current) {
       const map = new mapboxgl.Map({
@@ -122,14 +210,108 @@ const PlotDetailsPage = () => {
         zoom: 14,
       });
       map.addControl(new mapboxgl.NavigationControl(), "bottom-right");
-      new mapboxgl.Marker({ color: "#f59e0b" }).setLngLat(center).addTo(map);
+      map.on("load", () => {
+        map.addSource("plot-point", { type: "geojson", data: toPlotFeatureCollection(center) });
+        map.addLayer({
+          id: "plot-point-circle",
+          type: "circle",
+          source: "plot-point",
+          paint: {
+            "circle-color": "#f59e0b",
+            "circle-radius": 10,
+            "circle-stroke-color": "#ffffff",
+            "circle-stroke-width": 2.5,
+          },
+        });
+
+        map.addSource("nearby-points", {
+          type: "geojson",
+          data: toNearbyFeatureCollection(proximity?.places || []),
+        });
+        map.addLayer({
+          id: "nearby-points-circle",
+          type: "circle",
+          source: "nearby-points",
+          paint: {
+            "circle-color": ["coalesce", ["get", "color"], "#2563eb"],
+            "circle-radius": 6,
+            "circle-stroke-color": "#ffffff",
+            "circle-stroke-width": 1.5,
+          },
+        });
+        map.addLayer({
+          id: "nearby-points-selected",
+          type: "circle",
+          source: "nearby-points",
+          paint: {
+            "circle-color": ["coalesce", ["get", "color"], "#2563eb"],
+            "circle-radius": 11,
+            "circle-stroke-color": "#ffffff",
+            "circle-stroke-width": 3,
+            "circle-opacity": 0.28,
+          },
+          filter: ["==", ["get", "id"], ""],
+        });
+
+        map.on("click", "nearby-points-circle", (event) => {
+          const clickedId = event.features?.[0]?.properties?.id;
+          if (clickedId) {
+            setSelectedNearbyId(String(clickedId));
+          }
+        });
+
+        map.on("mouseenter", "nearby-points-circle", () => {
+          map.getCanvas().style.cursor = "pointer";
+        });
+        map.on("mouseleave", "nearby-points-circle", () => {
+          map.getCanvas().style.cursor = "";
+        });
+      });
       mapRef.current = map;
       return;
     }
 
-    mapRef.current.resize();
     mapRef.current.setCenter(center);
-  }, [listing, center, activeTab]);
+  }, [listing, center, proximity]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+
+    const plotSource = map.getSource("plot-point") as mapboxgl.GeoJSONSource | undefined;
+    if (plotSource) {
+      plotSource.setData(toPlotFeatureCollection(center));
+    }
+
+    const nearbySource = map.getSource("nearby-points") as mapboxgl.GeoJSONSource | undefined;
+    if (nearbySource) {
+      nearbySource.setData(toNearbyFeatureCollection(proximity?.places || []));
+    }
+  }, [center, proximity]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.getLayer("nearby-points-selected")) return;
+    map.setFilter("nearby-points-selected", ["==", ["get", "id"], selectedNearbyId || ""]);
+  }, [selectedNearbyId]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || activeTab !== "map") return;
+
+    map.resize();
+
+    if (selectedNearbyPlace) {
+      map.flyTo({
+        center: [selectedNearbyPlace.longitude, selectedNearbyPlace.latitude],
+        zoom: 15.5,
+        duration: 1000,
+      });
+      return;
+    }
+
+    map.flyTo({ center, zoom: 14, duration: 1000 });
+  }, [activeTab, center, selectedNearbyPlace]);
 
   useEffect(() => {
     return () => {
@@ -148,6 +330,18 @@ const PlotDetailsPage = () => {
       return;
     }
     window.location.href = `tel:${listing.sellerPhone}`;
+  };
+
+  const handlePlaceSelect = (placeId: string) => {
+    setSelectedNearbyId(placeId);
+    setActiveTab("map");
+  };
+
+  const handleProximityPageChange = (groupKey: string, page: number) => {
+    setProximityPages((current) => ({
+      ...current,
+      [groupKey]: page,
+    }));
   };
 
   if (loading) {
@@ -208,7 +402,7 @@ const PlotDetailsPage = () => {
                 </button>
               </div>
 
-              {activeTab === "photos" ? (
+              <div className={activeTab === "photos" ? "block" : "hidden"} aria-hidden={activeTab !== "photos"}>
                 <div className="space-y-4">
                   <div className="relative overflow-hidden rounded-[24px] bg-[#ede7db]">
                     <img src={heroImage} alt={listing.title} className="h-[520px] w-full object-cover" />
@@ -265,15 +459,44 @@ const PlotDetailsPage = () => {
                     </div>
                   )}
                 </div>
-              ) : (
+              </div>
+
+              <div className={activeTab === "map" ? "block" : "hidden"} aria-hidden={activeTab !== "map"}>
                 <div className="space-y-4">
                   <div ref={mapContainerRef} className="h-[520px] w-full overflow-hidden rounded-[24px]" />
-                  <div className="rounded-2xl border border-[#e4dccf] bg-[#faf8f3] p-4 text-sm text-slate-700">
-                    <p className="font-semibold text-slate-900">Plot Location</p>
-                    <p className="mt-1">{listing.location}</p>
+                  <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+                    <div className="rounded-2xl border border-[#e4dccf] bg-[#faf8f3] p-4 text-sm text-slate-700">
+                      <p className="font-semibold text-slate-900">Plot Location</p>
+                      <p className="mt-1">{listing.location}</p>
+                      <p className="mt-3 text-xs text-slate-500">
+                        Nearby schools, hospitals, railway stations, bus stops, and malls are shown within a 5 km radius.
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-[#e4dccf] bg-[#faf8f3] p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900">Map Focus</p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {selectedNearbyPlace
+                              ? `${selectedNearbyPlace.name} • ${selectedNearbyPlace.distanceKm} km away`
+                              : "Select a nearby place to focus it on the map."}
+                          </p>
+                        </div>
+                        {selectedNearbyPlace && (
+                          <button
+                            type="button"
+                            className="text-xs font-semibold text-amber-700"
+                            onClick={() => setSelectedNearbyId(null)}
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              )}
+              </div>
             </div>
 
             <div className="rounded-[28px] border border-[#e6dfd2] bg-white p-6 shadow-[0_18px_45px_-30px_rgba(34,24,8,0.45)]">
@@ -311,6 +534,117 @@ const PlotDetailsPage = () => {
                       </span>
                     ))}
                   </div>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-[28px] border border-[#e6dfd2] bg-white p-6 shadow-[0_18px_45px_-30px_rgba(34,24,8,0.45)]">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-2xl font-bold">Proximity Analysis</h2>
+                  <p className="mt-2 text-sm text-slate-600">
+                    Nearby schools, hospitals, railway stations, bus stops, and malls within 5 km of this plot.
+                  </p>
+                </div>
+                <div className="rounded-full border border-[#e4dccf] bg-[#faf8f3] px-4 py-2 text-sm font-semibold text-slate-700">
+                  {proximity?.total ?? 0} places
+                </div>
+              </div>
+
+              {proximityLoading ? (
+                <div className="mt-6 flex items-center gap-3 rounded-2xl border border-[#e4dccf] bg-[#faf8f3] p-4 text-sm text-slate-600">
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                  Loading nearby places...
+                </div>
+              ) : proximityError ? (
+                <div className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+                  {proximityError}
+                </div>
+              ) : proximity && proximity.total > 0 ? (
+                <div className="mt-6 space-y-5">
+                  {proximity.groups.map((group) => {
+                    const GroupIcon = proximityIconMap[group.key];
+                    const totalPages = Math.max(1, Math.ceil(group.items.length / PROXIMITY_PAGE_SIZE));
+                    const currentPage = Math.min(proximityPages[group.key] || 1, totalPages);
+                    const startIndex = (currentPage - 1) * PROXIMITY_PAGE_SIZE;
+                    const visibleItems = group.items.slice(startIndex, startIndex + PROXIMITY_PAGE_SIZE);
+                    return (
+                      <div key={group.key} className="rounded-[24px] border border-[#e4dccf] bg-[#faf8f3] p-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <span
+                              className="flex h-10 w-10 items-center justify-center rounded-2xl text-white"
+                              style={{ backgroundColor: group.color }}
+                            >
+                              <GroupIcon className="h-5 w-5" />
+                            </span>
+                            <div>
+                              <p className="font-semibold text-slate-900">{group.label}</p>
+                              <p className="text-xs text-slate-500">{group.items.length} found</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {group.items.length > 0 ? (
+                          <div className="mt-4 space-y-3">
+                            {visibleItems.map((place) => (
+                              <button
+                                key={place.id}
+                                type="button"
+                                onClick={() => handlePlaceSelect(place.id)}
+                                className={`w-full rounded-2xl border px-4 py-3 text-left transition-colors ${
+                                  selectedNearbyId === place.id
+                                    ? "border-amber-400 bg-amber-50"
+                                    : "border-[#e4dccf] bg-white hover:border-amber-300 hover:bg-amber-50/40"
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-3">
+                                  <div>
+                                    <p className="font-semibold text-slate-900">{place.name}</p>
+                                    <p className="mt-1 text-sm text-slate-600">{place.distanceKm} km away</p>
+                                    {place.address && (
+                                      <p className="mt-1 text-xs text-slate-500">{place.address}</p>
+                                    )}
+                                  </div>
+                                  <span className="text-xs font-semibold text-amber-700">Show on map</span>
+                                </div>
+                              </button>
+                            ))}
+
+                            {totalPages > 1 && (
+                              <div className="flex items-center justify-center gap-4 pt-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleProximityPageChange(group.key, currentPage - 1)}
+                                  disabled={currentPage === 1}
+                                  className="rounded-xl border border-[#d9cfbf] bg-white px-4 py-2 text-sm text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  Previous
+                                </button>
+                                <span className="text-sm text-slate-600">
+                                  Page {currentPage} of {totalPages}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleProximityPageChange(group.key, currentPage + 1)}
+                                  disabled={currentPage === totalPages}
+                                  className="rounded-xl border border-[#d9cfbf] bg-white px-4 py-2 text-sm text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  Next
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="mt-4 text-sm text-slate-500">No {group.label.toLowerCase()} found in this radius.</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="mt-6 rounded-2xl border border-[#e4dccf] bg-[#faf8f3] p-4 text-sm text-slate-600">
+                  No nearby schools, hospitals, railway stations, bus stops, or malls were found within 5 km.
                 </div>
               )}
             </div>
