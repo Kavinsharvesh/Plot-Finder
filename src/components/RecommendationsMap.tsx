@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import type { RecommendedTNPlot } from "@/lib/api";
+import MapMarkerPopup from "@/components/MapMarkerPopup";
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || "";
 
@@ -12,6 +13,8 @@ const CITY_CENTERS: Record<string, [number, number]> = {
 
 const getPlotKey = (plot: RecommendedTNPlot, index: number) =>
   plot._id || `${plot.area}-${plot.lat}-${plot.lng}-${index}`;
+
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
 const toFeatureCollection = (plots: RecommendedTNPlot[]): GeoJSON.FeatureCollection => ({
   type: "FeatureCollection",
@@ -27,6 +30,7 @@ const toFeatureCollection = (plots: RecommendedTNPlot[]): GeoJSON.FeatureCollect
       city: plot.city,
       priceLakhs: Math.round((plot.price || 0) / 100000),
       areaSqft: plot.area_sqft,
+      distanceKm: plot.distance,
       score: Number(((plot.match_score || plot.similarity_score) * 100).toFixed(1)),
     },
   })),
@@ -36,20 +40,90 @@ interface RecommendationsMapProps {
   city: string;
   plots: RecommendedTNPlot[];
   selectedPlotKey: string | null;
+  hoveredPlotKey: string | null;
   onSelectPlot: (plotKey: string) => void;
+  onHoverPlot: (plotKey: string | null) => void;
 }
+
+type PopupState = {
+  visible: boolean;
+  left: number;
+  top: number;
+  title: string;
+  priceLakhs: number;
+  areaSqft: number;
+  distanceKm: number;
+  matchPercent: number;
+  location: string;
+};
 
 const RecommendationsMap = ({
   city,
   plots,
   selectedPlotKey,
+  hoveredPlotKey,
   onSelectPlot,
+  onHoverPlot,
 }: RecommendationsMapProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
-  const popupRef = useRef<mapboxgl.Popup | null>(null);
+  const hoveredPlotKeyRef = useRef<string | null>(hoveredPlotKey);
+  const plotsRef = useRef(plots);
+  const [popup, setPopup] = useState<PopupState | null>(null);
 
   const featureCollection = useMemo(() => toFeatureCollection(plots), [plots]);
+
+  useEffect(() => {
+    plotsRef.current = plots;
+  }, [plots]);
+
+  const hidePopup = useCallback(() => setPopup(null), []);
+
+  const positionPopup = useCallback((plotKey: string | null) => {
+    if (!plotKey || !mapRef.current || !containerRef.current) {
+      hidePopup();
+      return;
+    }
+
+    const currentPlots = plotsRef.current;
+    const index = currentPlots.findIndex((plot, plotIndex) => getPlotKey(plot, plotIndex) === plotKey);
+    if (index === -1) {
+      hidePopup();
+      return;
+    }
+
+    const plot = currentPlots[index];
+    const point = mapRef.current.project([plot.lng, plot.lat]);
+    const width = 300;
+    const height = 176;
+    const margin = 12;
+    const containerWidth = containerRef.current.clientWidth;
+    const containerHeight = containerRef.current.clientHeight;
+
+    const left = clamp(point.x, margin + width / 2, containerWidth - margin - width / 2);
+    let top = point.y - height - 18;
+    if (top < margin) {
+      top = point.y + 18;
+    }
+    top = clamp(top, margin, containerHeight - margin - height);
+
+    setPopup({
+      visible: true,
+      left,
+      top,
+      title: plot.area || plot.city || "Recommended Plot",
+      priceLakhs: Math.round((plot.price || 0) / 100000),
+      areaSqft: plot.area_sqft || 0,
+      distanceKm: plot.distance,
+      matchPercent: Number(((plot.match_score || plot.similarity_score) * 100).toFixed(1)),
+      location: [plot.city, plot.area].filter(Boolean).join(", "),
+    });
+  }, [hidePopup]);
+
+  useEffect(() => {
+    hoveredPlotKeyRef.current = hoveredPlotKey;
+    positionPopup(hoveredPlotKey);
+  }, [hoveredPlotKey, positionPopup, plots]);
 
   useEffect(() => {
     if (!containerRef.current || !mapboxgl.accessToken) return;
@@ -64,18 +138,15 @@ const RecommendationsMap = ({
     });
 
     mapRef.current = map;
-    popupRef.current = new mapboxgl.Popup({
-      closeButton: false,
-      closeOnClick: false,
-      offset: 14,
-    });
-
     map.addControl(new mapboxgl.NavigationControl(), "bottom-right");
+
+    const syncPopup = () => positionPopup(hoveredPlotKeyRef.current);
+    const initialFeatureCollection = toFeatureCollection(plotsRef.current);
 
     map.on("load", () => {
       map.addSource("recommendation-points", {
         type: "geojson",
-        data: featureCollection,
+        data: initialFeatureCollection,
       });
 
       map.addLayer({
@@ -83,18 +154,8 @@ const RecommendationsMap = ({
         type: "circle",
         source: "recommendation-points",
         paint: {
-          "circle-color": [
-            "case",
-            ["==", ["get", "id"], selectedPlotKey || ""],
-            "#0f172a",
-            "#f59e0b",
-          ],
-          "circle-radius": [
-            "case",
-            ["==", ["get", "id"], selectedPlotKey || ""],
-            10,
-            7,
-          ],
+          "circle-color": "#f59e0b",
+          "circle-radius": 7,
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 2,
         },
@@ -111,41 +172,32 @@ const RecommendationsMap = ({
       map.on("mouseenter", "recommendation-points-circle", (event) => {
         map.getCanvas().style.cursor = "pointer";
         const feature = event.features?.[0];
-        if (!feature || !popupRef.current) return;
+        const plotKey = feature?.properties?.id ? String(feature.properties.id) : null;
+        onHoverPlot(plotKey);
+        positionPopup(plotKey);
+      });
 
-        const coordinates = (feature.geometry as GeoJSON.Point).coordinates.slice() as [number, number];
-        const area = String(feature.properties?.area || "Recommended Plot");
-        const cityLabel = String(feature.properties?.city || "");
-        const priceLakhs = String(feature.properties?.priceLakhs || "--");
-        const areaSqft = String(feature.properties?.areaSqft || "--");
-        const score = String(feature.properties?.score || "--");
-
-        popupRef.current
-          .setLngLat(coordinates)
-          .setHTML(
-            `<div style="padding:4px 6px;min-width:180px">
-              <strong>${area}</strong>
-              <div style="font-size:12px;margin-top:4px">${cityLabel}</div>
-              <div style="font-size:12px;margin-top:6px">Rs ${priceLakhs} L • ${areaSqft} sqft</div>
-              <div style="font-size:12px;margin-top:4px">Match ${score}%</div>
-            </div>`
-          )
-          .addTo(map);
+      map.on("mousemove", "recommendation-points-circle", () => {
+        syncPopup();
       });
 
       map.on("mouseleave", "recommendation-points-circle", () => {
         map.getCanvas().style.cursor = "";
-        popupRef.current?.remove();
+        onHoverPlot(null);
+        hidePopup();
       });
+
+      map.on("move", syncPopup);
+      map.on("zoom", syncPopup);
+      map.on("resize", syncPopup);
     });
 
     return () => {
-      popupRef.current?.remove();
-      popupRef.current = null;
+      hidePopup();
       map.remove();
       mapRef.current = null;
     };
-  }, [city, featureCollection, onSelectPlot, selectedPlotKey]);
+  }, [city, onSelectPlot, onHoverPlot, positionPopup, hidePopup]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -182,12 +234,16 @@ const RecommendationsMap = ({
       "case",
       ["==", ["get", "id"], selectedPlotKey || ""],
       "#0f172a",
+      ["==", ["get", "id"], hoveredPlotKey || ""],
+      "#f59e0b",
       "#f59e0b",
     ]);
     map.setPaintProperty("recommendation-points-circle", "circle-radius", [
       "case",
       ["==", ["get", "id"], selectedPlotKey || ""],
       10,
+      ["==", ["get", "id"], hoveredPlotKey || ""],
+      9,
       7,
     ]);
 
@@ -201,7 +257,7 @@ const RecommendationsMap = ({
       zoom: 13,
       essential: true,
     });
-  }, [plots, selectedPlotKey]);
+  }, [plots, selectedPlotKey, hoveredPlotKey]);
 
   if (!mapboxgl.accessToken) {
     return (
@@ -211,7 +267,21 @@ const RecommendationsMap = ({
     );
   }
 
-  return <div ref={containerRef} className="h-[420px] w-full rounded-xl overflow-hidden" />;
+  return (
+    <div ref={containerRef} className="relative h-[420px] w-full overflow-hidden rounded-xl">
+      <MapMarkerPopup
+        visible={Boolean(popup?.visible)}
+        left={popup?.left || 0}
+        top={popup?.top || 0}
+        title={popup?.title || ""}
+        priceLakhs={popup?.priceLakhs || 0}
+        areaSqft={popup?.areaSqft || 0}
+        distanceKm={popup?.distanceKm || 0}
+        matchPercent={popup?.matchPercent || 0}
+        location={popup?.location || ""}
+      />
+    </div>
+  );
 };
 
 export default RecommendationsMap;

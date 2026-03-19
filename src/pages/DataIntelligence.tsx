@@ -73,10 +73,10 @@ const DataIntelligencePage = () => {
         if (active) {
           setData(response);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (active) {
           setData(null);
-          setError(err?.message || "Failed to load intelligence data");
+          setError(err instanceof Error ? err.message : "Failed to load intelligence data");
         }
       } finally {
         if (active) {

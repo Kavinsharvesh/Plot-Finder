@@ -37,6 +37,7 @@ const App = () => (
           <Route path="/data-intelligence" element={<DataIntelligencePage />} />
           <Route path="/DataIntelligence" element={<DataIntelligencePage />} />
           <Route path="/resources" element={<ResourcesPage />} />
+          <Route path="/plot/:plotId" element={<PlotDetailsPage />} />
           <Route path="/plots/:plotId" element={<PlotDetailsPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/advertise" element={<AdvertisePage />} />

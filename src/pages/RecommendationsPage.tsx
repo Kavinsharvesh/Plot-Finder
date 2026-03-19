@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { BrainCircuit, Filter, MapPin, RefreshCw, Sparkles, Target } from "lucide-react";
+import { BrainCircuit, Filter, MapPin, RefreshCw, Sparkles } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import PlotCard, { type PlotDetailsPayload } from "@/components/PlotCard";
 import RecommendationsMap from "@/components/RecommendationsMap";
 import {
   Select,
@@ -30,7 +32,11 @@ const DISTRICT_CENTERS: Record<string, [number, number]> = {
   Dindigul: [10.3673, 77.9803]
 };
 
+const getPlotKey = (plot: RecommendedTNPlot, index: number) =>
+  plot._id || `${plot.area}-${plot.lat}-${plot.lng}-${index}`;
+
 const RecommendationsPage = () => {
+  const navigate = useNavigate();
   const [district, setDistrict] = useState("Coimbatore");
   const [priceLakhs, setPriceLakhs] = useState("60");
   const [sqft, setSqft] = useState("1500");
@@ -44,10 +50,19 @@ const RecommendationsPage = () => {
 
   const [results, setResults] = useState<RecommendedTNPlot[]>([]);
   const [selectedPlotKey, setSelectedPlotKey] = useState<string | null>(null);
+  const [hoveredPlotKey, setHoveredPlotKey] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
+
+  const openPlotDetails = (payload: PlotDetailsPayload) => {
+    navigate(`/plot/${encodeURIComponent(payload.id)}`, {
+      state: {
+        plotData: payload,
+      },
+    });
+  };
 
   const scoreSummary = useMemo(() => {
     if (results.length === 0) return null;
@@ -94,11 +109,13 @@ const RecommendationsPage = () => {
         k: Number.isInteger(parsedK) && parsedK > 0 ? parsedK : 6,
       });
       setResults(response);
-      setSelectedPlotKey(response[0]?._id || (response[0] ? `${response[0].area}-${response[0].lat}-${response[0].lng}-0` : null));
-    } catch (err: any) {
+      setSelectedPlotKey(response[0] ? getPlotKey(response[0], 0) : null);
+      setHoveredPlotKey(null);
+    } catch (err: unknown) {
       setResults([]);
       setSelectedPlotKey(null);
-      setError(err?.message || "Failed to fetch recommendations");
+      setHoveredPlotKey(null);
+      setError(err instanceof Error ? err.message : "Failed to fetch recommendations");
     } finally {
       setIsLoading(false);
     }
@@ -110,8 +127,8 @@ const RecommendationsPage = () => {
     try {
       await fetchTNPlots(district.toLowerCase());
       await runRecommendation();
-    } catch (err: any) {
-      setError(err?.message || "Failed to sync city plots");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to sync city plots");
     } finally {
       setIsSyncing(false);
     }
@@ -292,7 +309,9 @@ const RecommendationsPage = () => {
                     city={district}
                     plots={results}
                     selectedPlotKey={selectedPlotKey}
+                    hoveredPlotKey={hoveredPlotKey}
                     onSelectPlot={setSelectedPlotKey}
+                    onHoverPlot={setHoveredPlotKey}
                   />
                 ) : (
                   <div className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-muted-foreground bg-[#f4f4f4]">
@@ -339,57 +358,16 @@ const RecommendationsPage = () => {
                 )}
 
                 {results.length > 0 && (
-                  <div className="grid md:grid-cols-2 gap-3">
+                  <div className="grid items-stretch gap-3 md:grid-cols-2">
                     {results.map((plot, index) => (
-                      <motion.div
-                        key={plot._id || `${plot.area}-${index}`}
-                        initial={{ opacity: 0, y: 14 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: index * 0.04 }}
-                        onClick={() => setSelectedPlotKey(plot._id || `${plot.area}-${plot.lat}-${plot.lng}-${index}`)}
-                        className={`rounded-xl border p-4 bg-gradient-to-br from-white to-slate-50 cursor-pointer transition-colors ${
-                          selectedPlotKey === (plot._id || `${plot.area}-${plot.lat}-${plot.lng}-${index}`)
-                            ? "border-amber-400 shadow-sm"
-                            : "border-slate-200"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="font-semibold line-clamp-1">{plot.area || "Plot Listing"}</p>
-                          <span className="text-xs px-2 py-1 rounded-full bg-emerald-100 text-emerald-700">
-                            {((plot.match_score || plot.similarity_score) * 100).toFixed(1)}%
-                          </span>
-                        </div>
-
-                        <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5" />
-                          {plot.city}
-                        </p>
-
-                        <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
-                          <div className="rounded-lg bg-white border border-slate-200 p-2">
-                            <p className="text-xs text-muted-foreground">Price</p>
-                            <p className="font-semibold">Rs {Math.round((plot.price || 0) / 100000)} L</p>
-                          </div>
-                          <div className="rounded-lg bg-white border border-slate-200 p-2">
-                            <p className="text-xs text-muted-foreground">Area</p>
-                            <p className="font-semibold">{plot.area_sqft || 0} sqft</p>
-                          </div>
-                          <div className="rounded-lg bg-white border border-slate-200 p-2">
-                            <p className="text-xs text-muted-foreground">Distance</p>
-                            <p className="font-semibold">{plot.distance.toFixed(3)}</p>
-                          </div>
-                        </div>
-
-                        <div className="mt-3 flex items-center gap-2 text-xs text-slate-600">
-                          <Target className="w-3.5 h-3.5 text-accent" />
-                          Smart score blends KNN similarity with budget, size, and geo fit.
-                        </div>
-                        {plot.geo_distance_km !== null && plot.geo_distance_km !== undefined && (
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            Geo distance: {plot.geo_distance_km.toFixed(2)} km
-                          </p>
-                        )}
-                      </motion.div>
+                      <PlotCard
+                        key={getPlotKey(plot, index)}
+                        plot={plot}
+                        index={index}
+                        isHighlighted={selectedPlotKey === getPlotKey(plot, index) || hoveredPlotKey === getPlotKey(plot, index)}
+                        onSelect={(plotKey) => setSelectedPlotKey(plotKey)}
+                        onViewDetails={openPlotDetails}
+                      />
                     ))}
                   </div>
                 )}

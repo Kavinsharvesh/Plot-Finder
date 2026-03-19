@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import {
@@ -22,6 +22,7 @@ import {
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { fetchListingById, fetchListingProximity, isAuthenticated, type ListingProximityResponse, type ProximityPlace } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
 
@@ -48,6 +49,26 @@ interface ListingDetail {
   description?: string;
   sellerName: string;
   sellerPhone: string;
+}
+
+interface RecommendedPlotRouteData {
+  id: string;
+  title: string;
+  priceLakhs: number;
+  areaSqft?: number;
+  distanceKm?: number;
+  matchPercent?: number;
+  location: string;
+  coordinates?: { lat: number; lng: number };
+  description?: string;
+  source?: string;
+  city?: string;
+  area?: string;
+  imageUrl?: string;
+}
+
+interface RecommendationPlotRouteState {
+  plotData?: RecommendedPlotRouteData;
 }
 
 const possessionLabel: Record<ListingDetail["possessionStatus"], string> = {
@@ -105,10 +126,225 @@ const toNearbyFeatureCollection = (places: ProximityPlace[]): GeoJSON.FeatureCol
   })),
 });
 
+const RecommendedPlotDashboard = ({ plot }: { plot: RecommendedPlotRouteData }) => {
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<mapboxgl.Map | null>(null);
+
+  const center = useMemo(() => {
+    if (plot.coordinates) return [plot.coordinates.lng, plot.coordinates.lat] as [number, number];
+    return [78.6569, 11.1271] as [number, number];
+  }, [plot.coordinates]);
+
+  useEffect(() => {
+    if (!mapContainerRef.current || !mapboxgl.accessToken) return;
+
+    const map = new mapboxgl.Map({
+      container: mapContainerRef.current,
+      style: "mapbox://styles/mapbox/satellite-streets-v12",
+      center,
+      zoom: 13.5,
+    });
+    mapRef.current = map;
+    map.addControl(new mapboxgl.NavigationControl(), "bottom-right");
+
+    map.on("load", () => {
+      map.addSource("recommended-plot-point", {
+        type: "geojson",
+        data: {
+          type: "FeatureCollection",
+          features: plot.coordinates
+            ? [
+                {
+                  type: "Feature",
+                  geometry: { type: "Point", coordinates: [plot.coordinates.lng, plot.coordinates.lat] },
+                  properties: {},
+                },
+              ]
+            : [],
+        },
+      });
+
+      map.addLayer({
+        id: "recommended-plot-point-circle",
+        type: "circle",
+        source: "recommended-plot-point",
+        paint: {
+          "circle-color": "#f59e0b",
+          "circle-radius": 11,
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 2.5,
+        },
+      });
+    });
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+    };
+  }, [center, plot.coordinates]);
+
+  return (
+    <div className="min-h-screen bg-[#08101d] text-white">
+      <Header />
+
+      <section className="relative overflow-hidden bg-[#08101d] pt-24 pb-12 md:pt-28">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(245,158,11,0.18),_transparent_26%),radial-gradient(circle_at_left,_rgba(14,165,233,0.14),_transparent_30%)]" />
+        <div className="relative w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 space-y-6">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-xs uppercase tracking-[0.24em] text-amber-300">
+            Recommended Plot Dashboard
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
+            <div className="space-y-4">
+              <h1 className="max-w-4xl text-4xl font-bold leading-tight md:text-6xl">
+                {plot.title}
+              </h1>
+              <p className="max-w-2xl text-base leading-7 text-white/70 md:text-lg">
+                {plot.description || "This dashboard is built directly from the recommendation payload."}
+              </p>
+              <p className="text-sm text-white/50">
+                {plot.location}
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2">
+              <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                <p className="text-xs uppercase tracking-[0.18em] text-white/45">Price</p>
+                <p className="mt-3 text-3xl font-bold text-amber-300">Rs {plot.priceLakhs} L</p>
+              </div>
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
+              <p className="text-xs uppercase tracking-[0.18em] text-white/45">Match</p>
+              <p className="mt-3 text-3xl font-bold text-sky-300">{plot.matchPercent ?? "N/A"}</p>
+            </div>
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
+              <p className="text-xs uppercase tracking-[0.18em] text-white/45">Area</p>
+              <p className="mt-3 text-3xl font-bold">
+                {typeof plot.areaSqft === "number" ? `${plot.areaSqft.toLocaleString()} sqft` : "N/A"}
+              </p>
+            </div>
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
+              <p className="text-xs uppercase tracking-[0.18em] text-white/45">Distance</p>
+              <p className="mt-3 text-3xl font-bold">
+                {typeof plot.distanceKm === "number" ? `${plot.distanceKm.toFixed(2)} km` : "N/A"}
+              </p>
+            </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="py-10 md:py-14">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 space-y-6">
+          <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+            <Card className="overflow-hidden border-white/10 bg-white/5 text-white shadow-[0_20px_48px_-24px_rgba(0,0,0,0.55)]">
+              <CardContent className="p-6 md:p-8">
+                <div className="overflow-hidden rounded-[28px] border border-white/10 bg-slate-950">
+                  <img
+                    src={
+                      plot.imageUrl ||
+                      "https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=1400&h=700&fit=crop"
+                    }
+                    alt={plot.title}
+                    className="h-[280px] w-full object-cover md:h-[360px]"
+                  />
+                </div>
+
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-3 py-1 text-xs uppercase tracking-[0.18em] text-emerald-100">
+                    Dashboard view
+                  </span>
+                  <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs uppercase tracking-[0.18em] text-white/70">
+                    {plot.source || "Atlas"}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs uppercase tracking-[0.2em] text-white/45">Coordinates</p>
+                    <h2 className="mt-2 text-2xl font-bold">{plot.city || plot.area || "Plot Details"}</h2>
+                  </div>
+                  <div className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/70">
+                    {plot.source || "Atlas"}
+                  </div>
+                </div>
+
+                <div className="mt-6 grid gap-4 md:grid-cols-3">
+                  <div className="rounded-2xl bg-white/5 p-4">
+                    <p className="text-xs uppercase tracking-[0.18em] text-white/45">Location</p>
+                    <p className="mt-2 text-sm leading-6 text-white/80">{plot.location}</p>
+                  </div>
+                  <div className="rounded-2xl bg-white/5 p-4">
+                    <p className="text-xs uppercase tracking-[0.18em] text-white/45">Area label</p>
+                    <p className="mt-2 text-sm leading-6 text-white/80">{plot.area || "N/A"}</p>
+                  </div>
+                  <div className="rounded-2xl bg-white/5 p-4">
+                    <p className="text-xs uppercase tracking-[0.18em] text-white/45">Plot ID</p>
+                    <p className="mt-2 text-sm leading-6 text-white/80 break-all">{plot.id}</p>
+                  </div>
+                </div>
+
+                <div className="mt-6 rounded-[24px] border border-white/10 bg-white/5 p-4">
+                  <div ref={mapContainerRef} className="h-[420px] w-full overflow-hidden rounded-[20px]" />
+                </div>
+              </CardContent>
+            </Card>
+
+            <div className="space-y-6">
+              <Card className="border-white/10 bg-white/5 text-white shadow-[0_20px_48px_-24px_rgba(0,0,0,0.55)]">
+                <CardContent className="p-6 md:p-8">
+                  <p className="text-xs uppercase tracking-[0.2em] text-white/45">Summary</p>
+                  <div className="mt-4 space-y-4">
+                    <p className="text-sm leading-7 text-white/72">
+                      Match score, distance, and size are carried from the recommendations page so users land on a fully
+                      contextual plot view.
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="rounded-2xl bg-slate-950 p-4">
+                        <p className="text-xs uppercase tracking-[0.16em] text-white/45">Match quality</p>
+                        <p className="mt-2 text-2xl font-bold text-amber-300">{plot.matchPercent ?? "N/A"}</p>
+                      </div>
+                      <div className="rounded-2xl bg-slate-950 p-4">
+                        <p className="text-xs uppercase tracking-[0.16em] text-white/45">Geo focus</p>
+                        <p className="mt-2 text-2xl font-bold text-sky-300">
+                          {plot.coordinates ? "Pinned" : "Unavailable"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-white/10 bg-white/5 text-white shadow-[0_20px_48px_-24px_rgba(0,0,0,0.55)]">
+                <CardContent className="p-6 md:p-8 space-y-3">
+                  <p className="text-xs uppercase tracking-[0.2em] text-white/45">Quick actions</p>
+                  <Button
+                    className="w-full rounded-full bg-gradient-to-r from-amber-400 via-amber-300 to-orange-400 text-slate-950 hover:scale-[1.01] hover:bg-amber-300"
+                    onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+                  >
+                    Back to top
+                  </Button>
+                  <Button asChild variant="outline" className="w-full rounded-full border-white/15 bg-white/5 text-white hover:bg-white/10">
+                    <Link to="/recommendations">Back to Recommendations</Link>
+                  </Button>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <Footer />
+    </div>
+  );
+};
+
 const PlotDetailsPage = () => {
   const { plotId } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const loggedIn = isAuthenticated();
+  const routeState = (location.state as RecommendationPlotRouteState | null) || null;
+  const recommendedPlot = routeState?.plotData || null;
 
   const [listing, setListing] = useState<ListingDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -348,9 +584,32 @@ const PlotDetailsPage = () => {
     return (
       <div className="min-h-screen bg-[#f6f3ed] text-foreground">
         <Header />
-        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 pt-28">Loading listing details...</div>
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 pt-28">
+          <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+            <div className="animate-pulse rounded-[28px] bg-white p-6 shadow-[0_18px_45px_-30px_rgba(34,24,8,0.45)]">
+              <div className="h-5 w-40 rounded bg-slate-200" />
+              <div className="mt-5 h-10 w-3/4 rounded bg-slate-200" />
+              <div className="mt-4 h-4 w-full rounded bg-slate-200" />
+              <div className="mt-6 h-[420px] rounded-[24px] bg-slate-200" />
+            </div>
+            <div className="space-y-5">
+              <div className="animate-pulse rounded-[28px] bg-white p-6 shadow-[0_18px_45px_-30px_rgba(34,24,8,0.45)]">
+                <div className="h-5 w-28 rounded bg-slate-200" />
+                <div className="mt-4 h-12 w-full rounded bg-slate-200" />
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="h-20 rounded-2xl bg-slate-200" />
+                  <div className="h-20 rounded-2xl bg-slate-200" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     );
+  }
+
+  if (!listing && recommendedPlot) {
+    return <RecommendedPlotDashboard plot={recommendedPlot} />;
   }
 
   if (!listing) {

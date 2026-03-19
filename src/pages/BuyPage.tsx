@@ -1,6 +1,6 @@
 
 import { Dispatch, SetStateAction, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   CalendarCheck2,
   Heart,
@@ -19,6 +19,7 @@ import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -26,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { fetchListings, getStoredUser, isAuthenticated, submitContact } from "@/lib/api";
+import { fetchListingById, fetchListings, getStoredUser, isAuthenticated, submitContact } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
 import { tamilNaduDistricts } from "@/data/tnMarketplace";
 import { toast } from "sonner";
@@ -75,6 +76,20 @@ interface ContactDraft {
   message: string;
 }
 
+interface RoutePlotSummary {
+  id: string;
+  priceLakhs: number;
+  areaSqft: number;
+  distance: number;
+  location: string;
+  title?: string;
+  description?: string;
+}
+
+interface BuyRouteState {
+  plotSummary?: RoutePlotSummary;
+}
+
 const possessionLabel: Record<PossessionStatus, string> = {
   ready_to_register: "Ready to Register",
   ready_to_construct: "Ready to Construct",
@@ -85,6 +100,9 @@ const SHORTLIST_KEY = "plotsfinder_shortlist";
 const PAGE_SIZE = 6;
 const BuyPage = () => {
   const navigate = useNavigate();
+  const { plotId } = useParams();
+  const location = useLocation();
+  const routeState = (location.state as BuyRouteState | null) || null;
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("q") || "");
   const [district, setDistrict] = useState(searchParams.get("district") || "all");
@@ -104,6 +122,9 @@ const BuyPage = () => {
   const [shortlistIds, setShortlistIds] = useState<string[]>([]);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [onlyShortlisted, setOnlyShortlisted] = useState(false);
+  const [detailPlot, setDetailPlot] = useState<RoutePlotSummary | null>(routeState?.plotSummary || null);
+  const [detailLoading, setDetailLoading] = useState(Boolean(plotId));
+  const [detailError, setDetailError] = useState<string | null>(null);
 
   const [activeContactId, setActiveContactId] = useState<string | null>(null);
   const [contactType, setContactType] = useState<"callback" | "visit">("callback");
@@ -117,6 +138,52 @@ const BuyPage = () => {
   const [page, setPage] = useState(1);
   const loggedIn = isAuthenticated();
   const storedUser = getStoredUser();
+
+  useEffect(() => {
+    if (!plotId) {
+      setDetailPlot(null);
+      setDetailLoading(false);
+      setDetailError(null);
+      return;
+    }
+
+    if (routeState?.plotSummary) {
+      setDetailPlot(routeState.plotSummary);
+      setDetailLoading(false);
+      setDetailError(null);
+      return;
+    }
+
+    let active = true;
+    const loadPlotDetail = async () => {
+      setDetailLoading(true);
+      setDetailError(null);
+      try {
+        const listing = await fetchListingById(plotId);
+        if (!active) return;
+        setDetailPlot({
+          id: listing._id,
+          priceLakhs: listing.priceLakhs || 0,
+          areaSqft: listing.sizeSqft || 0,
+          distance: 0,
+          location: `${listing.locality}, ${listing.district}`,
+          title: listing.title,
+          description: listing.description,
+        });
+      } catch (error: unknown) {
+        if (!active) return;
+        setDetailPlot(routeState?.plotSummary || null);
+        setDetailError(error instanceof Error ? error.message : "Plot details are unavailable for this listing.");
+      } finally {
+        if (active) setDetailLoading(false);
+      }
+    };
+
+    void loadPlotDetail();
+    return () => {
+      active = false;
+    };
+  }, [plotId, routeState]);
 
   useEffect(() => {
     const saved = localStorage.getItem(SHORTLIST_KEY);
@@ -318,8 +385,8 @@ const BuyPage = () => {
       });
       toast.success(contactType === "visit" ? "Visit request submitted" : "Callback request submitted");
       setActiveContactId(null);
-    } catch (error: any) {
-      toast.error(error.message || "Failed to submit your request");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Failed to submit your request");
     } finally {
       setIsSubmittingContact(false);
     }
@@ -331,6 +398,104 @@ const BuyPage = () => {
   return (
     <div className="min-h-screen bg-[#f4f4f4] text-foreground">
       <Header />
+
+      {plotId && (
+        <section className="bg-gradient-to-br from-[#0f172a] via-[#111827] to-[#020617] pt-24 md:pt-28 pb-10">
+          <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
+            <div className="mb-4 text-xs uppercase tracking-[0.22em] text-white/55">Quick plot details</div>
+            {detailLoading ? (
+              <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+                <Card className="border-white/10 bg-white/5 text-white">
+                  <CardContent className="p-6 space-y-4">
+                    <Skeleton className="h-5 w-40 bg-white/10" />
+                    <Skeleton className="h-12 w-3/4 bg-white/10" />
+                    <Skeleton className="h-5 w-full bg-white/10" />
+                    <Skeleton className="h-28 w-full bg-white/10" />
+                  </CardContent>
+                </Card>
+                <Card className="border-white/10 bg-white/5 text-white">
+                  <CardContent className="p-6 space-y-4">
+                    <Skeleton className="h-32 w-full bg-white/10" />
+                    <Skeleton className="h-12 w-full bg-white/10" />
+                    <Skeleton className="h-12 w-full bg-white/10" />
+                  </CardContent>
+                </Card>
+              </div>
+            ) : detailPlot ? (
+              <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+                <Card className="border-white/10 bg-white/5 text-white shadow-[0_20px_48px_-24px_rgba(0,0,0,0.55)]">
+                  <CardContent className="p-6 md:p-8">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-3 py-1 text-xs text-emerald-100">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Route-based preview
+                    </div>
+                    <h1 className="mt-4 text-3xl md:text-5xl font-bold leading-tight">
+                      {detailPlot.title || "Recommended Plot"}
+                    </h1>
+                    <p className="mt-3 max-w-3xl text-sm md:text-base leading-7 text-white/72">
+                      {detailPlot.description ||
+                        "This plot was opened from the Recommendations page with the full summary passed through routing state."}
+                    </p>
+
+                    <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                        <p className="text-xs uppercase tracking-[0.18em] text-white/45">Price</p>
+                        <p className="mt-2 text-2xl font-bold text-amber-300">Rs {detailPlot.priceLakhs} L</p>
+                      </div>
+                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                        <p className="text-xs uppercase tracking-[0.18em] text-white/45">Area</p>
+                        <p className="mt-2 text-2xl font-bold">{detailPlot.areaSqft.toLocaleString()} sqft</p>
+                      </div>
+                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                        <p className="text-xs uppercase tracking-[0.18em] text-white/45">Distance</p>
+                        <p className="mt-2 text-2xl font-bold">{detailPlot.distance.toFixed(2)} km</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-white/10 bg-white/5 text-white shadow-[0_20px_48px_-24px_rgba(0,0,0,0.55)]">
+                  <CardContent className="p-6 md:p-8">
+                    <div className="space-y-3">
+                      <p className="text-xs uppercase tracking-[0.2em] text-white/45">Location</p>
+                      <p className="text-xl font-semibold text-white">{detailPlot.location}</p>
+                      <p className="text-sm text-white/65">
+                        Plot ID: <span className="font-medium text-white">{detailPlot.id}</span>
+                      </p>
+                    </div>
+                    <div className="mt-6 space-y-3">
+                      <Button
+                        className="w-full rounded-full bg-gradient-to-r from-amber-400 via-amber-300 to-orange-400 text-slate-950 hover:scale-[1.01] hover:bg-amber-300"
+                        onClick={() => navigate("/buy")}
+                      >
+                        Back to Browse
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="w-full rounded-full border-white/15 bg-white/5 text-white hover:bg-white/10"
+                        onClick={() => navigate("/buy")}
+                      >
+                        Browse listings
+                      </Button>
+                    </div>
+                    {detailError && (
+                      <p className="mt-4 text-sm text-amber-200">
+                        {detailError}
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+            ) : (
+              <Card className="border-white/10 bg-white/5 text-white">
+                <CardContent className="p-6">
+                  <p className="text-sm text-white/72">The plot details for this route are unavailable.</p>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="bg-gradient-to-b from-[#0f172a] to-[#020617] pt-24 md:pt-28 pb-10">
         <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 space-y-5">
