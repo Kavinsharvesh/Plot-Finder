@@ -4,10 +4,10 @@
     "description": "PlotsFinder backend API with MongoDB Atlas",
     "main": "index.js",
     "scripts": {
-        "start": "node index.js",
-        "dev": "node index.js",
-        "seed": "node seed.js",
-        "seed:marketplace": "node seed-marketplace.js"
+    "start": "node index.js",
+    "dev": "node index.js",
+    "seed": "node seed.js",
+    "seed:marketplace": "node seed-marketplace.js"
     },
     "dependencies": {
         "apify-client": "^2.22.2",

@@ -6,6 +6,7 @@ import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import RecommendationsMap from "@/components/RecommendationsMap";
 import {
   Select,
   SelectContent,
@@ -42,6 +43,7 @@ const RecommendationsPage = () => {
   const [k, setK] = useState("6");
 
   const [results, setResults] = useState<RecommendedTNPlot[]>([]);
+  const [selectedPlotKey, setSelectedPlotKey] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,8 +94,10 @@ const RecommendationsPage = () => {
         k: Number.isInteger(parsedK) && parsedK > 0 ? parsedK : 6,
       });
       setResults(response);
+      setSelectedPlotKey(response[0]?._id || (response[0] ? `${response[0].area}-${response[0].lat}-${response[0].lng}-0` : null));
     } catch (err: any) {
       setResults([]);
+      setSelectedPlotKey(null);
       setError(err?.message || "Failed to fetch recommendations");
     } finally {
       setIsLoading(false);
@@ -224,6 +228,8 @@ const RecommendationsPage = () => {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All Sources</SelectItem>
+                      <SelectItem value="approved_listings">Approved Listings</SelectItem>
+                      <SelectItem value="atlas_seed">Seeded Market Data</SelectItem>
                       <SelectItem value="housing">Housing</SelectItem>
                     </SelectContent>
                   </Select>
@@ -277,6 +283,32 @@ const RecommendationsPage = () => {
             <Card className="border-slate-200 bg-white">
               <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle className="text-xl flex items-center gap-2">
+                  <MapPin className="w-5 h-5 text-accent" />
+                  Recommendation Map
+                </CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  Uses returned plot coordinates from Atlas
+                </p>
+              </CardHeader>
+              <CardContent>
+                {results.length > 0 ? (
+                  <RecommendationsMap
+                    city={district}
+                    plots={results}
+                    selectedPlotKey={selectedPlotKey}
+                    onSelectPlot={setSelectedPlotKey}
+                  />
+                ) : (
+                  <div className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-muted-foreground bg-[#f4f4f4]">
+                    Run recommendations to see matched plots on the map.
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="border-slate-200 bg-white">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="text-xl flex items-center gap-2">
                   <BrainCircuit className="w-5 h-5 text-accent" />
                   Ranked Matches
                 </CardTitle>
@@ -318,7 +350,12 @@ const RecommendationsPage = () => {
                         initial={{ opacity: 0, y: 14 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: index * 0.04 }}
-                        className="rounded-xl border border-slate-200 p-4 bg-gradient-to-br from-white to-slate-50"
+                        onClick={() => setSelectedPlotKey(plot._id || `${plot.area}-${plot.lat}-${plot.lng}-${index}`)}
+                        className={`rounded-xl border p-4 bg-gradient-to-br from-white to-slate-50 cursor-pointer transition-colors ${
+                          selectedPlotKey === (plot._id || `${plot.area}-${plot.lat}-${plot.lng}-${index}`)
+                            ? "border-amber-400 shadow-sm"
+                            : "border-slate-200"
+                        }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <p className="font-semibold line-clamp-1">{plot.area || "Plot Listing"}</p>

@@ -6,12 +6,12 @@
  * Usage: node test-api.js
  * 
  * Make sure:
- * 1. Server is running on http://localhost:5000
+ * 1. Server is running on http://localhost:5001
  * 2. MongoDB is connected
  * 3. .env file is configured
  */
 
-const BASE_URL = 'http://localhost:5000/api';
+const BASE_URL = 'http://localhost:5001/api';
 
 // Colors for console output
 const colors = {
@@ -264,4 +264,3 @@ runTests().catch(error => {
     console.error('Fatal error:', error);
     process.exit(1);
 });
-

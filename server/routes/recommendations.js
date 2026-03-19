@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const TNPlot = require("../models/TNPlot");
+const Listing = require("../models/Listing");
 const recommendPlots = require("../services/knnRecommendation");
 
 function haversineDistanceKm(lat1, lng1, lat2, lng2) {
@@ -28,10 +29,41 @@ function parseOptionalNumber(value, fieldName) {
   return { value: parsed, provided: true };
 }
 
+function normalizeCity(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function normalizeSource(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function buildListingRegex(rawCity) {
+  const escaped = rawCity.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${escaped}$`, "i");
+}
+
+function mapListingToPlot(listing) {
+  return {
+    _id: listing._id,
+    city: normalizeCity(listing.district),
+    area: listing.locality || listing.location || listing.title || "Approved Listing",
+    price: Math.round(Number(listing.priceLakhs || 0) * 100000),
+    area_sqft: Number(listing.sizeSqft || 0),
+    lat: Number(listing.latitude),
+    lng: Number(listing.longitude),
+    source: "approved_listings",
+    listingId: listing._id,
+    listingTitle: listing.title || "",
+    district: listing.district || "",
+    location: listing.location || "",
+    locality: listing.locality || "",
+  };
+}
+
 router.get("/", async (req, res) => {
 
   try {
-    const rawCity = typeof req.query.city === "string" ? req.query.city.trim().toLowerCase() : "";
+    const rawCity = normalizeCity(req.query.city);
     if (!rawCity) {
       return res.status(400).json({ error: "city is required" });
     }
@@ -91,7 +123,7 @@ router.get("/", async (req, res) => {
       });
     }
 
-    const rawSource = typeof req.query.source === "string" ? req.query.source.trim().toLowerCase() : "";
+    const rawSource = normalizeSource(req.query.source);
 
     const rawK = req.query.k;
     let k = 5;
@@ -103,24 +135,45 @@ router.get("/", async (req, res) => {
       k = Math.min(requestedK, 20);
     }
 
-    const mongoFilter = { city: rawCity };
-    if (rawSource) {
-      mongoFilter.source = rawSource;
-    }
+    const tnPlotFilter = { city: rawCity };
+    const listingFilter = { status: "approved", district: buildListingRegex(rawCity) };
 
     if (parsedMinPrice.value !== null || parsedMaxPrice.value !== null) {
-      mongoFilter.price = {};
-      if (parsedMinPrice.value !== null) mongoFilter.price.$gte = parsedMinPrice.value;
-      if (parsedMaxPrice.value !== null) mongoFilter.price.$lte = parsedMaxPrice.value;
+      tnPlotFilter.price = {};
+      if (parsedMinPrice.value !== null) tnPlotFilter.price.$gte = parsedMinPrice.value;
+      if (parsedMaxPrice.value !== null) tnPlotFilter.price.$lte = parsedMaxPrice.value;
+
+      listingFilter.priceLakhs = {};
+      if (parsedMinPrice.value !== null) listingFilter.priceLakhs.$gte = parsedMinPrice.value / 100000;
+      if (parsedMaxPrice.value !== null) listingFilter.priceLakhs.$lte = parsedMaxPrice.value / 100000;
     }
 
     if (parsedMinSqft.value !== null || parsedMaxSqft.value !== null) {
-      mongoFilter.area_sqft = {};
-      if (parsedMinSqft.value !== null) mongoFilter.area_sqft.$gte = parsedMinSqft.value;
-      if (parsedMaxSqft.value !== null) mongoFilter.area_sqft.$lte = parsedMaxSqft.value;
+      tnPlotFilter.area_sqft = {};
+      if (parsedMinSqft.value !== null) tnPlotFilter.area_sqft.$gte = parsedMinSqft.value;
+      if (parsedMaxSqft.value !== null) tnPlotFilter.area_sqft.$lte = parsedMaxSqft.value;
+
+      listingFilter.sizeSqft = {};
+      if (parsedMinSqft.value !== null) listingFilter.sizeSqft.$gte = parsedMinSqft.value;
+      if (parsedMaxSqft.value !== null) listingFilter.sizeSqft.$lte = parsedMaxSqft.value;
     }
 
-    let plots = await TNPlot.find(mongoFilter).lean();
+    const shouldUseTNPlots = !rawSource || rawSource !== "approved_listings";
+    const shouldUseListings = !rawSource || rawSource === "approved_listings";
+
+    const [tnPlots, listingRows] = await Promise.all([
+      shouldUseTNPlots ? TNPlot.find(rawSource && rawSource !== "approved_listings" ? { ...tnPlotFilter, source: rawSource } : tnPlotFilter).lean() : [],
+      shouldUseListings
+        ? Listing.find(listingFilter)
+            .select("title district locality location latitude longitude priceLakhs sizeSqft")
+            .lean()
+        : [],
+    ]);
+
+    let plots = [
+      ...tnPlots,
+      ...listingRows.map(mapListingToPlot),
+    ];
 
     if (parsedRadiusKm.value !== null && parsedLat.value !== null && parsedLng.value !== null) {
       plots = plots.filter((plot) => {

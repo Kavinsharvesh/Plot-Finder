@@ -1,1 +1,1 @@
-fuser -k 5000/tcp && npm run dev
+fuser -k 5001/tcp && npm run dev

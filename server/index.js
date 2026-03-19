@@ -26,6 +26,7 @@ const propertyRoutes = require('./routes/properties');
 const dataIntelligenceRoutes = require('./routes/dataIntelligence');
 const scrapeRoutes = require('./routes/scrape');
 const tnPlotRoutes = require('./routes/tnPlots');
+const recommendationRoutes = require('./routes/recommendations');
 
 const app = express();
 const server = http.createServer(app);
@@ -70,6 +71,7 @@ app.use('/api/properties', propertyRoutes);
 app.use('/api/data-intelligence', dataIntelligenceRoutes);
 app.use('/api/scrape', scrapeRoutes);
 app.use('/api/tn-plots', tnPlotRoutes);
+app.use('/api/recommendations', recommendationRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -99,9 +101,9 @@ io.on('connection', (socket) => {
 // Cron job to clean TNPlots every hour
 cron.schedule('0 * * * *', async () => {
     try {
-        console.log('Running TNPlots cleanup cron job (refresh every 1hr)...');
-        await TNPlot.deleteMany({});
-        console.log('Cleared TN Plots cache.');
+        console.log('Running TNPlots cleanup cron job (refresh every 1hr, preserving seeded recommendation data)...');
+        const result = await TNPlot.deleteMany({ source: { $ne: 'atlas_seed' } });
+        console.log(`Cleared ${result.deletedCount} cached TN Plots.`);
     } catch (err) {
         console.error('Cron job error:', err.message);
     }
