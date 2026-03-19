@@ -117,19 +117,15 @@ const RecommendationsPage = () => {
     <div className="min-h-screen bg-[#f4f4f4] text-foreground">
       <Header />
 
-      <section className="pt-24 pb-10 bg-primary relative overflow-hidden">
+      <section className="pt-20 md:pt-24 pb-10 bg-primary relative overflow-hidden">
         <div className="absolute -top-24 -right-24 w-80 h-80 rounded-full bg-accent/10 blur-3xl" />
         <div className="absolute -bottom-20 -left-20 w-72 h-72 rounded-full bg-white/5 blur-3xl" />
-        <div className="container-custom relative">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 relative">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             className="max-w-3xl"
           >
-            <p className="inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 text-xs text-accent mb-3">
-              <Sparkles className="w-3.5 h-3.5" />
-              AI Ranking Engine
-            </p>
             <h1 className="text-4xl md:text-5xl font-bold text-white leading-tight">
               Plot Recommendations
               <span className="text-accent"> Optimized for Your Intent</span>
@@ -142,7 +138,7 @@ const RecommendationsPage = () => {
       </section>
 
       <section className="py-8">
-        <div className="container-custom grid gap-6 lg:grid-cols-[340px_1fr]">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 grid gap-6 lg:grid-cols-[340px_1fr]">
           <Card className="border-slate-200 bg-white h-fit">
             <CardHeader>
               <CardTitle className="text-xl flex items-center gap-2">
@@ -372,3 +368,5 @@ const RecommendationsPage = () => {
 };
 
 export default RecommendationsPage;
+
+

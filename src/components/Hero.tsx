@@ -253,7 +253,7 @@ const Hero = () => {
       />
 
       {/* Content */}
-      <div className="container-custom relative z-10">
+      <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 relative z-10">
         <div className="max-w-3xl">
           {/* Badge */}
           <motion.div
@@ -535,3 +535,4 @@ const Hero = () => {
 };
 
 export default Hero;
+

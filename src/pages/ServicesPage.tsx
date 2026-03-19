@@ -1,4 +1,4 @@
-﻿import { motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { FileCheck, Scale, Building, Landmark, Shield, Calculator, Users, Phone } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -50,8 +50,8 @@ const ServicesPage = () => {
       <Header />
       
       {/* Hero Section */}
-      <section className="pt-24 pb-16 bg-primary">
-        <div className="container-custom">
+      <section className="pt-20 md:pt-24 pb-16 bg-primary">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -69,7 +69,7 @@ const ServicesPage = () => {
 
       {/* Services Grid */}
       <section className="py-16 bg-[#f4f4f4]">
-        <div className="container-custom">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
             {services.map((service, index) => (
               <motion.div
@@ -108,7 +108,7 @@ const ServicesPage = () => {
 
       {/* CTA Section */}
       <section className="py-16 bg-white">
-        <div className="container-custom">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -141,5 +141,7 @@ const ServicesPage = () => {
 };
 
 export default ServicesPage;
+
+
 
 

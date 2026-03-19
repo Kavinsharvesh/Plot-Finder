@@ -116,7 +116,7 @@ const FeaturedPlots = () => {
     <section id="featured" className="py-20 md:py-28 bg-gradient-to-b from-white to-slate-50 relative overflow-hidden">
       <div className="absolute top-20 right-0 w-96 h-96 rounded-full bg-accent/5 blur-3xl" />
 
-      <div className="container-custom relative">
+      <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 relative">
         <motion.div
           ref={ref}
           initial={{ opacity: 0, y: 30 }}
@@ -235,3 +235,4 @@ const FeaturedPlots = () => {
 };
 
 export default FeaturedPlots;
+

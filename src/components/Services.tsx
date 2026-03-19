@@ -1,4 +1,4 @@
-﻿import { useState, useRef } from "react";
+import { useState, useRef } from "react";
 import { motion, useInView, AnimatePresence } from "framer-motion";
 import {
   Wallet, BarChart3, Scale, Building2,
@@ -114,7 +114,7 @@ const Services = () => {
       <div className="absolute top-0 right-0 w-[500px] h-[500px] rounded-full bg-accent/3 blur-3xl" />
       <div className="absolute bottom-0 left-0 w-96 h-96 rounded-full bg-primary/3 blur-3xl" />
 
-      <div className="container-custom relative">
+      <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 relative">
         {/* Header */}
         <motion.div
           ref={ref}
@@ -195,4 +195,5 @@ const Services = () => {
 };
 
 export default Services;
+
 

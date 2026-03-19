@@ -1,4 +1,4 @@
-﻿
+
 import { Dispatch, SetStateAction, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -326,25 +326,23 @@ const BuyPage = () => {
   };
 
   const compareRows = allListings.filter((item) => compareIds.includes(item._id));
+  const firstPlotId = results[0]?._id;
 
   return (
     <div className="min-h-screen bg-[#f4f4f4] text-foreground">
       <Header />
 
-      <section
-        className="py-4 md:py-5 border-b border-slate-200 bg-gradient-to-b from-white/95 via-slate-50/95 to-slate-100/95 backdrop-blur-md"
-        style={{ marginTop: "var(--header-height-active)" }}
-      >
-        <div className="container-custom space-y-5">
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
-            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1">
+      <section className="bg-gradient-to-b from-[#0f172a] to-[#020617] pt-24 md:pt-28 pb-10">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 space-y-5">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-white/70">
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/30 bg-emerald-500/20 px-3 py-1 text-emerald-100">
               <Sparkles className="w-3.5 h-3.5" />
               Verified Plot Inventory
             </span>
             <span>{results.length} active plots</span>
             <button
               onClick={() => setOnlyShortlisted((prev) => !prev)}
-              className="rounded-full border border-slate-200 px-3 py-1 hover:border-amber-400/40"
+              className="rounded-full border border-white/20 px-3 py-1 hover:border-amber-300/60"
             >
               {onlyShortlisted ? "Showing shortlists" : `Shortlisted (${shortlistIds.length})`}
             </button>
@@ -438,7 +436,8 @@ const BuyPage = () => {
         </div>
       </section>
 
-      <section className="container-custom py-8">
+      <section className="bg-white py-10">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
         <div className="text-sm text-muted-foreground mb-4">
           <Link to="/" className="hover:underline">Home</Link> / Plots in {district === "all" ? "Tamil Nadu" : district}
         </div>
@@ -583,10 +582,11 @@ const BuyPage = () => {
                 variant="outline"
                 className="border-slate-200 text-slate-700"
                 onClick={() => {
-                  const params = new URLSearchParams();
-                  if (district !== "all") params.set("district", district);
-                  if (query.trim()) params.set("q", query.trim());
-                  navigate(`/map?${params.toString()}`);
+                  if (firstPlotId) {
+                    navigate(`/map?plotId=${firstPlotId}`);
+                  } else {
+                    navigate("/map");
+                  }
                 }}
               >
                 <MapPin className="w-4 h-4 mr-2" /> Explore on Map
@@ -704,6 +704,13 @@ const BuyPage = () => {
                               <Button variant="outline" className="border-slate-200 text-foreground" asChild>
                                 <Link to={`/plots/${plot._id}`}>View Details</Link>
                               </Button>
+                              <Button
+                                variant="outline"
+                                className="border-slate-200 text-foreground"
+                                onClick={() => navigate(`/map?plotId=${plot._id}`)}
+                              >
+                                <MapPin className="w-4 h-4 mr-2" /> View on Map
+                              </Button>
                               <Button variant="outline" className="border-slate-200 text-foreground" onClick={() => gateForContact(plot.sellerPhone)}>
                                 View Number
                               </Button>
@@ -812,6 +819,7 @@ const BuyPage = () => {
             )}
           </main>
         </div>
+        </div>
       </section>
 
       <Footer />
@@ -820,4 +828,6 @@ const BuyPage = () => {
 };
 
 export default BuyPage;
+
+
 

@@ -348,7 +348,7 @@ const PlotDetailsPage = () => {
     return (
       <div className="min-h-screen bg-[#f6f3ed] text-foreground">
         <Header />
-        <div className="container-custom pt-28">Loading listing details...</div>
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 pt-28">Loading listing details...</div>
       </div>
     );
   }
@@ -357,7 +357,7 @@ const PlotDetailsPage = () => {
     return (
       <div className="min-h-screen bg-[#f6f3ed] text-foreground">
         <Header />
-        <div className="container-custom pt-28">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 pt-28">
           <h1 className="text-3xl font-bold">Listing not found</h1>
           <Link to="/buy" className="text-amber-600 underline mt-3 inline-block">Back to Listings</Link>
         </div>
@@ -372,7 +372,7 @@ const PlotDetailsPage = () => {
   return (
     <div className="min-h-screen bg-[#f6f3ed] text-slate-900">
       <Header />
-      <section className="container-custom pt-24 pb-10">
+      <section className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 pt-20 md:pt-24 pb-10">
         <div className="mb-4 text-sm text-slate-600">
           <Link to="/" className="hover:text-amber-700">Home</Link> /{" "}
           <Link to="/buy" className="hover:text-amber-700">Plots</Link> / {listing.district} / {listing.title}
@@ -726,3 +726,5 @@ const PlotDetailsPage = () => {
 };
 
 export default PlotDetailsPage;
+
+

@@ -70,7 +70,7 @@ const AdminSellerApplicationsPage = () => {
   return (
     <div className="min-h-screen bg-[#f4f4f4] text-foreground">
       <Header />
-      <main className="container-custom pt-28 pb-10 space-y-4">
+      <main className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 pt-28 pb-10 space-y-4">
         <Card>
           <CardHeader>
             <CardTitle>Seller Verification Requests</CardTitle>
@@ -149,4 +149,5 @@ const AdminSellerApplicationsPage = () => {
 };
 
 export default AdminSellerApplicationsPage;
+
 

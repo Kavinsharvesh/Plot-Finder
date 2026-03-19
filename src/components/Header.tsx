@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X, MapPin, ChevronRight, LayoutDashboard, User } from "lucide-react";
+import { Menu, X, MapPin, ChevronRight, LayoutDashboard, User, ShoppingCart, Tag, Map, Sparkles, Briefcase, BookOpen, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { clearAuth, getStoredUser, isAdmin, loginUser } from "@/lib/api";
@@ -38,12 +38,13 @@ const Header = () => {
   }, []);
 
   const navItems = [
-    { label: "Buy", href: "/buy" },
-    { label: "Map", href: "/map" },
-    { label: "Recommendations", href: "/recommendations" },
-    { label: "Sell", href: "/sell" },
-    { label: "Services", href: "/services" },
-    { label: "Resources", href: "/resources" },
+    { label: "Buy", href: "/buy", icon: ShoppingCart },
+    { label: "Sell", href: "/sell", icon: Tag },
+    { label: "Map", href: "/map", icon: Map },
+    { label: "Recommendations", href: "/recommendations", icon: Sparkles },
+    { label: "Services", href: "/services", icon: Briefcase },
+    { label: "Resources", href: "/resources", icon: BookOpen },
+    { label: "DataIntelligence", href: "/DataIntelligence", icon: BarChart3 },
   ].filter((item) => !(adminUser && (item.href === "/buy" || item.href === "/sell")));
 
   const isActive = (href: string) => location.pathname === href;
@@ -86,11 +87,11 @@ const Header = () => {
         initial={{ y: -100 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        className="fixed top-0 left-0 right-0 z-50 bg-primary shadow-2xl border-b border-white/5 transition-all duration-500"
+        className="fixed top-0 left-0 right-0 z-50 border-b border-white/5 shadow-[0_2px_6px_rgba(0,0,0,0.3)] transition-all duration-500"
       >
-        <div className="container-custom">
-          <div className="flex items-center justify-between h-20 md:h-24">
-            <div className="flex items-center gap-4">
+        <div className="w-full bg-gradient-to-r from-[#0f172a] via-[#0b1a33] to-[#020617]">
+          <div className="max-w-[1600px] mx-auto px-5 md:px-8 lg:px-12 flex items-center h-[72px]">
+            <div className="flex items-center gap-3 shrink-0">
               <Link to="/" className="flex items-center gap-3 group">
                 <motion.div
                   whileHover={{ rotate: [0, -10, 10, 0], scale: 1.05 }}
@@ -123,36 +124,35 @@ const Header = () => {
               </div>
             </div>
 
-            <nav className="hidden xl:flex items-center gap-0.5 2xl:gap-1">
-              {navItems.map((item, index) => (
-                <motion.div
-                  key={item.label}
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.1 + index * 0.1 }}
-                >
-                  <Link
-                    to={item.href}
-                    className={`px-2 2xl:px-4 py-2 text-sm font-medium border-b-2 transition-all duration-300 ${
-                      isActive(item.href)
-                        ? "text-accent border-accent"
-                        : "text-white/80 border-transparent hover:text-accent"
+            <div className="flex-1 flex justify-center">
+              <nav className="hidden xl:flex items-center gap-4 lg:gap-6">
+                {navItems.map((item, index) => (
+                  <motion.div
+                    key={item.label}
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.1 + index * 0.1 }}
+                  >
+                    <Link
+                      to={item.href}
+                      className={`px-2 2xl:px-4 py-2 text-[15px] font-semibold tracking-wide border-b-2 transition-all duration-200 hover:text-amber-400 ${
+                        isActive(item.href)
+                          ? "text-accent border-accent"
+                          : "text-white/80 border-transparent"
                     }`}
                   >
-                    {item.label}
-                  </Link>
-                </motion.div>
-              ))}
-            </nav>
+                      <span className="inline-flex items-center gap-2">
+                        <item.icon className="w-4 h-4" />
+                        {item.label}
+                      </span>
+                    </Link>
+                  </motion.div>
+                ))}
+              </nav>
+            </div>
 
-            <div className="hidden xl:flex items-center gap-1 2xl:gap-2">
-              {!adminUser && (
-                <Link to="/sell" className="hidden 2xl:block">
-                  <Button className="bg-white/10 text-white hover:bg-white/20 border border-white/20 font-medium text-sm backdrop-blur-sm">
-                    Sell Plot
-                  </Button>
-                </Link>
-              )}
+            <div className="flex items-center gap-3 shrink-0">
+              {!adminUser && null}
               {userName ? (
                 <>
                   {!isAdmin() && (
@@ -172,7 +172,7 @@ const Header = () => {
                 </>
               ) : (
                 <Link to="/login">
-                  <Button className="bg-accent text-primary hover:bg-accent/90 font-semibold text-sm shadow-gold">
+                  <Button className="rounded-full bg-white/10 text-white border border-white/25 px-4 py-2 text-[15px] font-semibold backdrop-blur-sm hover:bg-white/20 hover:border-white/40 transition-all duration-300 shrink-0">
                     Login
                     <ChevronRight className="w-4 h-4 ml-1" />
                   </Button>
@@ -189,6 +189,7 @@ const Header = () => {
             </motion.button>
           </div>
         </div>
+        <div className="pointer-events-none h-6 bg-gradient-to-b from-[#0f172a] to-transparent" />
 
         <AnimatePresence>
           {isMenuOpen && (
@@ -199,7 +200,7 @@ const Header = () => {
               transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
               className="xl:hidden bg-primary border-t border-white/5"
             >
-              <div className="container-custom py-6 space-y-1">
+              <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 py-6 space-y-1">
                 {navItems.map((item, index) => (
                   <motion.div
                     key={item.label}
@@ -216,19 +217,16 @@ const Header = () => {
                       }`}
                       onClick={() => setIsMenuOpen(false)}
                     >
-                      {item.label}
+                      <span className="inline-flex items-center gap-2">
+                        <item.icon className="w-4 h-4" />
+                        {item.label}
+                      </span>
                       <ChevronRight className="w-4 h-4 opacity-40" />
                     </Link>
                   </motion.div>
                 ))}
                 <div className="flex flex-col gap-2 pt-4 mt-4 border-t border-white/10">
-                  {!adminUser && (
-                    <Link to="/sell" onClick={() => setIsMenuOpen(false)}>
-                      <Button className="w-full bg-white text-primary font-semibold hover:bg-accent hover:text-primary transition-all duration-300">
-                        Sell Plot
-                      </Button>
-                    </Link>
-                  )}
+                  {!adminUser && null}
                   {userName ? (
                     <>
                       {!isAdmin() && (
@@ -250,7 +248,7 @@ const Header = () => {
                     </>
                   ) : (
                     <Link to="/login" onClick={() => setIsMenuOpen(false)}>
-                      <Button className="w-full bg-accent text-primary font-semibold hover:bg-accent/90 shadow-gold">
+                      <Button className="w-full rounded-full bg-white/10 text-white border border-white/20 font-semibold backdrop-blur-sm shadow-[0_8px_20px_rgba(0,0,0,0.25)] hover:bg-white/20 hover:-translate-y-0.5 transition-all duration-300">
                         Login
                       </Button>
                     </Link>
@@ -330,3 +328,4 @@ const Header = () => {
 };
 
 export default Header;
+

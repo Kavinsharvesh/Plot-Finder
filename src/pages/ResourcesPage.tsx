@@ -1,4 +1,4 @@
-﻿import { motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { BookOpen, FileText, Calculator, Video, Download, ExternalLink, TrendingUp, HelpCircle } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -32,8 +32,8 @@ const ResourcesPage = () => {
       <Header />
       
       {/* Hero Section */}
-      <section className="pt-24 pb-16 bg-primary">
-        <div className="container-custom">
+      <section className="pt-20 md:pt-24 pb-16 bg-primary">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -51,7 +51,7 @@ const ResourcesPage = () => {
 
       {/* Tabs Section */}
       <section className="py-12 bg-[#f4f4f4]">
-        <div className="container-custom">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <Tabs defaultValue="guides" className="w-full">
             <TabsList className="grid w-full max-w-md mx-auto grid-cols-3 mb-12">
               <TabsTrigger value="guides" className="gap-2">
@@ -160,7 +160,7 @@ const ResourcesPage = () => {
 
       {/* Video Section */}
       <section className="py-16 bg-white">
-        <div className="container-custom">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -203,5 +203,7 @@ const ResourcesPage = () => {
 };
 
 export default ResourcesPage;
+
+
 
 

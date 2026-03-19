@@ -136,7 +136,7 @@ const Stats = () => {
       {/* Decorative background element */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[600px] rounded-full bg-accent/3 blur-3xl" />
 
-      <div className="container-custom relative">
+      <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 relative">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
           {stats.map((stat, index) => (
             <StatItem
@@ -155,3 +155,4 @@ const Stats = () => {
 };
 
 export default Stats;
+

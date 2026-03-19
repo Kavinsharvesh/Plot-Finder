@@ -281,8 +281,8 @@ const SellPage = () => {
     <div className="min-h-screen bg-background">
       <Header />
 
-      <section className="pt-24 pb-16 bg-primary">
-        <div className="container-custom">
+      <section className="pt-20 md:pt-24 pb-16 bg-primary">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center max-w-3xl mx-auto">
             <h1 className="text-4xl md:text-5xl font-bold text-white mb-4">
               List Your Plot <span className="text-accent">Directly</span>
@@ -312,7 +312,7 @@ const SellPage = () => {
       </section>
 
       <section className="py-16">
-        <div className="container-custom">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <div className="max-w-5xl mx-auto space-y-8">
             {!loggedIn && (
               <Card className="shadow-xl">
@@ -484,3 +484,5 @@ const SellPage = () => {
 };
 
 export default SellPage;
+
+

@@ -164,15 +164,15 @@ const AdminDashboardPage = () => {
   const adminUsers = users.filter((user) => user.role === "admin");
 
   if (isLoading) {
-    return <div className="min-h-screen bg-[#f4f4f4]"><Header /><div className="pt-24 flex min-h-[60vh] items-center justify-center"><Loader2 className="h-10 w-10 animate-spin text-amber-500" /></div></div>;
+    return <div className="min-h-screen bg-[#f4f4f4]"><Header /><div className="pt-20 md:pt-24 flex min-h-[60vh] items-center justify-center"><Loader2 className="h-10 w-10 animate-spin text-amber-500" /></div></div>;
   }
 
   return (
     <div className="min-h-screen bg-[#f4f4f4]">
       <Header />
-      <section className="pt-20"><div className="border-b-4 border-amber-400 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 py-8"><div className="container-custom flex items-center justify-between gap-4"><div className="flex items-center gap-4"><Link to="/dashboard" className="text-white/60 hover:text-white"><ArrowLeft className="h-5 w-5" /></Link><div><h1 className="flex items-center gap-3 text-2xl font-bold text-white md:text-3xl"><Shield className="h-7 w-7 text-amber-400" /> Admin Dashboard</h1><p className="mt-1 text-sm text-white/60">Buyers, sellers, listings, and moderation</p></div></div><Button variant="outline" className="border-white/20 text-white hover:bg-white/10" onClick={() => void loadStats()}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button></div></div></section>
+      <section className="pt-20"><div className="border-b-4 border-amber-400 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 py-8"><div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 flex items-center justify-between gap-4"><div className="flex items-center gap-4"><Link to="/dashboard" className="text-white/60 hover:text-white"><ArrowLeft className="h-5 w-5" /></Link><div><h1 className="flex items-center gap-3 text-2xl font-bold text-white md:text-3xl"><Shield className="h-7 w-7 text-amber-400" /> Admin Dashboard</h1><p className="mt-1 text-sm text-white/60">Buyers, sellers, listings, and moderation</p></div></div><Button variant="outline" className="border-white/20 text-white hover:bg-white/10" onClick={() => void loadStats()}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button></div></div></section>
 
-      <section className="container-custom -mt-6 mb-6 relative z-10">
+      <section className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 -mt-6 mb-6 relative z-10">
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
           {[
             { label: "Users", value: stats?.users.total || 0, sub: `${stats?.users.recent || 0} new`, tone: "bg-blue-600", icon: Users },
@@ -185,7 +185,7 @@ const AdminDashboardPage = () => {
         </div>
       </section>
 
-      <section className="container-custom pb-8">
+      <section className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 pb-8">
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="mb-6 grid w-full grid-cols-4 rounded-xl border border-slate-200 bg-white p-1 md:inline-flex md:w-auto">
             <TabsTrigger value="overview" className="rounded-lg data-[state=active]:bg-slate-900 data-[state=active]:text-white">Overview</TabsTrigger>
@@ -244,3 +244,5 @@ const AdminDashboardPage = () => {
 };
 
 export default AdminDashboardPage;
+
+

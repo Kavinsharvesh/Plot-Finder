@@ -180,7 +180,7 @@ const DashboardPage = () => {
         return (
             <div className="min-h-screen bg-[#f4f4f4]">
                 <Header />
-                <div className="pt-24 flex items-center justify-center min-h-[60vh]">
+                <div className="pt-20 md:pt-24 flex items-center justify-center min-h-[60vh]">
                     <div className="text-center space-y-4">
                         <Loader2 className="w-10 h-10 animate-spin text-amber-500 mx-auto" />
                         <p className="text-muted-foreground">Loading your dashboard...</p>
@@ -197,7 +197,7 @@ const DashboardPage = () => {
             {/* Dashboard Hero */}
             <section className="pt-20 pb-0">
                 <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 py-10 border-b-4 border-amber-400">
-                    <div className="container-custom">
+                    <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
                         <div className="flex flex-col md:flex-row items-start md:items-center gap-6">
                             {/* Avatar */}
                             <div className="relative group">
@@ -277,7 +277,7 @@ const DashboardPage = () => {
             </section>
 
             {/* Dashboard Content */}
-            <section className="container-custom py-8">
+            <section className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 py-8">
                 <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                     <TabsList className="w-full md:w-auto grid grid-cols-4 md:inline-flex bg-white border border-slate-200 rounded-xl p-1 mb-6">
                         <TabsTrigger value="overview" className="rounded-lg data-[state=active]:bg-slate-900 data-[state=active]:text-white">
@@ -513,9 +513,19 @@ const DashboardPage = () => {
                                                     <h3 className="font-bold line-clamp-1">{listing.title}</h3>
                                                     <p className="text-sm text-muted-foreground mt-1">{listing.locality}, {listing.district}</p>
                                                     <p className="text-xl font-bold text-amber-600 mt-2">₹{listing.priceLakhs} L</p>
-                                                    <Link to={`/plots/${listing._id}`} className="mt-3 block">
-                                                        <Button variant="outline" size="sm" className="w-full">View Details</Button>
-                                                    </Link>
+                                                    <div className="mt-3 grid grid-cols-2 gap-2">
+                                                        <Link to={`/plots/${listing._id}`}>
+                                                            <Button variant="outline" size="sm" className="w-full">View Details</Button>
+                                                        </Link>
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
+                                                            className="w-full"
+                                                            onClick={() => navigate(`/map?plotId=${listing._id}`)}
+                                                        >
+                                                            View on Map
+                                                        </Button>
+                                                    </div>
                                                 </CardContent>
                                             </Card>
                                         </motion.div>
@@ -602,3 +612,5 @@ const DashboardPage = () => {
 };
 
 export default DashboardPage;
+
+

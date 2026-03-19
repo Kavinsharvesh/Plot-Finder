@@ -136,7 +136,7 @@ const AdminReviewPage = () => {
   return (
     <div className="min-h-screen bg-[#f4f4f4] text-foreground">
       <Header />
-      <main className="container-custom pt-28 pb-12">
+      <main className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 pt-28 pb-12">
         <div className="mb-6">
           <h1 className="text-3xl font-bold">Admin Listing Approval</h1>
           <p className="text-muted-foreground">Review seller verification requests and listing submissions.</p>
@@ -303,3 +303,4 @@ const AdminReviewPage = () => {
 };
 
 export default AdminReviewPage;
+

@@ -144,7 +144,7 @@ const LoginPage = () => {
     <div className="min-h-screen bg-gradient-to-br from-primary via-primary to-slate-900">
       {!adminApprovalFlow && <Header />}
 
-      <div className={`container-custom pb-12 flex items-center justify-center min-h-screen ${adminApprovalFlow ? "pt-8" : "pt-24"}`}>
+      <div className={`w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 pb-12 flex items-center justify-center min-h-screen ${adminApprovalFlow ? "pt-8" : "pt-20 md:pt-24"}`}>
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -387,3 +387,5 @@ const LoginPage = () => {
 };
 
 export default LoginPage;
+
+

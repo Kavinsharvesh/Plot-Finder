@@ -1,4 +1,4 @@
-﻿import { motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Megaphone, Target, BarChart3, Users, Star, CheckCircle, ArrowRight, Zap } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -45,8 +45,8 @@ const AdvertisePage = () => {
       <Header />
       
       {/* Hero Section */}
-      <section className="pt-24 pb-16 bg-primary">
-        <div className="container-custom">
+      <section className="pt-20 md:pt-24 pb-16 bg-primary">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -72,7 +72,7 @@ const AdvertisePage = () => {
 
       {/* Benefits Section */}
       <section className="py-16 bg-[#f4f4f4]">
-        <div className="container-custom">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -111,7 +111,7 @@ const AdvertisePage = () => {
 
       {/* Pricing Section */}
       <section className="py-16 bg-white">
-        <div className="container-custom">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -170,7 +170,7 @@ const AdvertisePage = () => {
 
       {/* CTA Section */}
       <section className="py-16">
-        <div className="container-custom">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -201,5 +201,7 @@ const AdvertisePage = () => {
 };
 
 export default AdvertisePage;
+
+
 
 

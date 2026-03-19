@@ -141,6 +141,7 @@ const MapView = () => {
   const [query, setQuery] = useState(params.get("q") || "");
   const [allListings, setAllListings] = useState<MapListing[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const plotIdParam = params.get("plotId");
 
   const listings = useMemo(() => {
     const normalizedQuery = normalizeText(query);
@@ -245,6 +246,12 @@ const MapView = () => {
     const source = map.getSource("listing-points") as mapboxgl.GeoJSONSource;
     source.setData(toFeatureCollection(listings));
   }, [listings]);
+
+  useEffect(() => {
+    if (!plotIdParam || listings.length === 0) return;
+    const exists = listings.some((item) => item._id === plotIdParam);
+    if (exists) setSelectedId(plotIdParam);
+  }, [plotIdParam, listings]);
 
   useEffect(() => {
     const map = mapRef.current;

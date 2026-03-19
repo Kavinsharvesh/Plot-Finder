@@ -49,7 +49,7 @@ const Footer = () => {
       <div className="absolute bottom-0 left-0 w-72 h-72 rounded-full bg-white/2 blur-3xl" />
 
       {/* Newsletter CTA */}
-      <div className="container-custom pt-16 pb-12 relative">
+      <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 pt-16 pb-12 relative">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -167,7 +167,7 @@ const Footer = () => {
 
       {/* Contact Info */}
       <div className="border-t border-white/5">
-        <div className="container-custom py-8">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 py-8">
           <div className="flex flex-wrap justify-center gap-8 text-white/40">
             <a href="mailto:info@plotsfinder.com" className="flex items-center gap-2 hover:text-accent transition-colors duration-300 text-sm">
               <Mail className="w-4 h-4" />
@@ -187,7 +187,7 @@ const Footer = () => {
 
       {/* Copyright */}
       <div className="border-t border-white/5">
-        <div className="container-custom py-6 text-center text-white/30 text-sm">
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 py-6 text-center text-white/30 text-sm">
           <p>© {currentYear} PlotsFinder. All rights reserved.</p>
         </div>
       </div>
@@ -196,3 +196,4 @@ const Footer = () => {
 };
 
 export default Footer;
+
