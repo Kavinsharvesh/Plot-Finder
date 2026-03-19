@@ -44,7 +44,7 @@ const Header = () => {
     { label: "Recommendations", href: "/recommendations", icon: Sparkles },
     { label: "Services", href: "/services", icon: Briefcase },
     { label: "Resources", href: "/resources", icon: BookOpen },
-    { label: "DataIntelligence", href: "/DataIntelligence", icon: BarChart3 },
+    { label: "Data Intelligence", href: "/data-intelligence", icon: BarChart3 },
   ].filter((item) => !(adminUser && (item.href === "/buy" || item.href === "/sell")));
 
   const isActive = (href: string) => location.pathname === href;

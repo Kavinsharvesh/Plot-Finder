@@ -15,6 +15,7 @@ import Header from "@/components/Header";
 import Hero from "@/components/Hero";
 import Stats from "@/components/Stats";
 import FeaturedPlots from "@/components/FeaturedPlots";
+import DataIntelligencePreview from "@/components/DataIntelligencePreview";
 import Services from "@/components/Services";
 import Footer from "@/components/Footer";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -172,7 +173,6 @@ const Index = () => {
         <Hero />
         <Stats />
         <FeaturedPlots />
-
         {/* Recommendations Preview */}
         <section className="py-10 md:py-12 lg:py-14">
           <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
@@ -347,69 +347,8 @@ const Index = () => {
           </div>
         </section>
 
+        <DataIntelligencePreview />
         <Services />
-
-        {/* Data Intelligence Preview */}
-        <section className="py-10 md:py-12 lg:py-14">
-          <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
-            <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-              <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground mb-2">Data Intelligence</p>
-                <h2 className="text-2xl md:text-3xl font-bold">Live Market Signals</h2>
-                <p className="text-muted-foreground mt-2 max-w-2xl">
-                  Pricing and listing activity trends update automatically with new data.
-                </p>
-              </div>
-              <Link to="/DataIntelligence">
-                <Button variant="outline">View Full Insights</Button>
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <Card className="border border-slate-200 bg-white hover:shadow-md transition-all">
-                <CardHeader>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    <BarChart3 className="w-5 h-5 text-amber-600" />
-                    Average Price Trend
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-5 pt-0">
-                  <div className="h-56">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={derived.priceTrend}>
-                        <XAxis dataKey="period" />
-                        <YAxis />
-                        <Tooltip />
-                        <Area type="monotone" dataKey="avgPrice" stroke="#f59e0b" fill="#fde68a" />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="border border-slate-200 bg-white hover:shadow-md transition-all">
-                <CardHeader>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    <TrendingUp className="w-5 h-5 text-amber-600" />
-                    Listing Activity
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-5 pt-0">
-                  <div className="h-56">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={derived.activityTrend}>
-                        <XAxis dataKey="period" />
-                        <YAxis />
-                        <Tooltip />
-                        <Bar dataKey="count" fill="#0f172a" radius={[6, 6, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        </section>
 
         {/* Resources Preview */}
         <section className="py-10 md:py-12 lg:py-14 bg-white">

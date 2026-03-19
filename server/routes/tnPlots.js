@@ -52,9 +52,13 @@ async function scrapePlots(city) {
     }
 }
 
+function normalizeCity(value) {
+    return String(value || "").trim().toLowerCase();
+}
+
 // GET /api/tn-plots?city=Coimbatore
 router.get("/", async (req, res) => {
-    const city = req.query.city;
+    const city = normalizeCity(req.query.city);
     if (!city) {
         return res.status(400).json({ error: "City is required" });
     }
