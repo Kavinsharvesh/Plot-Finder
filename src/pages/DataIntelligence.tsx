@@ -1,11 +1,51 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { BarChart3, BrainCircuit, Flame, MapPin, Sparkles, TrendingUp } from "lucide-react";
+import {
+  BadgeIndianRupee,
+  BarChart3,
+  BrainCircuit,
+  Building2,
+  Compass,
+  Flame,
+  Layers3,
+  MapPin,
+  Radar,
+  Sparkles,
+  TrendingUp,
+} from "lucide-react";
+import { BarChart, Bar, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fetchDataIntelligence, type DataIntelligenceResponse } from "@/lib/api";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+
+const intelligenceSuites = [
+  {
+    icon: Radar,
+    title: "Market Discovery",
+    description: "See where listing velocity, pricing bands, and district concentration are rising together.",
+  },
+  {
+    icon: BadgeIndianRupee,
+    title: "Price Benchmarking",
+    description: "Compare minimum, average, and premium ticket sizes before entering a micro-market.",
+  },
+  {
+    icon: Compass,
+    title: "Geo-Ready Decisions",
+    description: "Pair intelligence with map-visible coordinates so teams can shortlist faster on-ground.",
+  },
+  {
+    icon: BrainCircuit,
+    title: "Buyer Intent Layer",
+    description: "Translate district analytics into clearer discovery paths for buyers, sellers, and land teams.",
+  },
+];
+
+const formatLakhs = (value?: number) => {
+  if (!value && value !== 0) return "--";
+  return `INR ${value} L`;
+};
 
 const DataIntelligencePage = () => {
   const [data, setData] = useState<DataIntelligenceResponse | null>(null);
@@ -14,19 +54,27 @@ const DataIntelligencePage = () => {
 
   useEffect(() => {
     let active = true;
+
     const load = async () => {
       setIsLoading(true);
       setError(null);
       try {
         const response = await fetchDataIntelligence();
-        if (active) setData(response);
+        if (active) {
+          setData(response);
+        }
       } catch (err: any) {
-        if (active) setError(err?.message || "Failed to load intelligence data");
+        if (active) {
+          setError(err?.message || "Failed to load intelligence data");
+        }
       } finally {
-        if (active) setIsLoading(false);
+        if (active) {
+          setIsLoading(false);
+        }
       }
     };
-    load();
+
+    void load();
     return () => {
       active = false;
     };
@@ -36,55 +84,111 @@ const DataIntelligencePage = () => {
     if (!data?.priceStats) return [];
     return [
       { name: "Min", value: data.priceStats.min },
-      { name: "Avg", value: data.priceStats.avg },
-      { name: "Max", value: data.priceStats.max },
+      { name: "Average", value: data.priceStats.avg },
+      { name: "Premium", value: data.priceStats.max },
     ];
   }, [data]);
 
   const areaStatsData = useMemo(() => {
     if (!data?.areaStats) return [];
     return [
-      { name: "Min", value: data.areaStats.min },
-      { name: "Avg", value: data.areaStats.avg },
-      { name: "Max", value: data.areaStats.max },
+      { name: "Compact", value: data.areaStats.min },
+      { name: "Typical", value: data.areaStats.avg },
+      { name: "Large", value: data.areaStats.max },
     ];
   }, [data]);
 
+  const highlightMetrics = useMemo(
+    () => [
+      {
+        label: "Tracked Plots",
+        value: isLoading ? "--" : data?.totalPlots ?? 0,
+        tone: "text-white",
+      },
+      {
+        label: "Average Ticket Size",
+        value: isLoading ? "--" : `${data?.averagePrice ?? 0} L`,
+        tone: "text-amber-300",
+      },
+      {
+        label: "Most Active District",
+        value: isLoading ? "--" : data?.mostCommonCity ?? "N/A",
+        tone: "text-sky-300",
+      },
+    ],
+    [data, isLoading]
+  );
+
+  const topCities = data?.topCities || [];
+  const topFacing = data?.facingDistribution?.slice(0, 4) || [];
+  const topApprovals = data?.approvalDistribution?.slice(0, 4) || [];
+  const topFeatures = data?.featureInsights?.slice(0, 8) || [];
   const emptyState = !isLoading && (error || data?.status === "empty" || !data?.totalPlots);
 
   return (
-    <div className="min-h-screen bg-[#f4f4f4] text-foreground">
+    <div className="min-h-screen bg-[#eef2f7] text-slate-950">
       <Header />
 
-      <section className="pt-24 pb-10 bg-primary relative overflow-hidden">
-        <div className="absolute -top-24 -right-24 w-80 h-80 rounded-full bg-accent/10 blur-3xl" />
-        <div className="absolute -bottom-20 -left-20 w-72 h-72 rounded-full bg-white/5 blur-3xl" />
-        <div className="container-custom relative">
+      <section className="relative overflow-hidden bg-[#08101d] pt-24 pb-14 text-white md:pt-28">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(14,165,233,0.18),_transparent_30%),radial-gradient(circle_at_left,_rgba(245,158,11,0.16),_transparent_28%)]" />
+        <div className="container-custom relative space-y-10">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="max-w-3xl"
+            transition={{ duration: 0.5 }}
+            className="grid gap-10 lg:grid-cols-[1.2fr_0.8fr] lg:items-end"
           >
-            <p className="inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 text-xs text-accent mb-3">
-              <Sparkles className="w-3.5 h-3.5" />
-              Data Intelligence
-            </p>
-            <h1 className="text-4xl md:text-5xl font-bold text-white leading-tight">
-              Market Signals
-              <span className="text-accent"> Powered by Live Listings</span>
-            </h1>
-            <p className="mt-4 text-white/80 text-lg">
-              Monitor pricing, demand, and growth hotspots in one dashboard.
-            </p>
+            <div className="space-y-6">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-xs uppercase tracking-[0.24em] text-amber-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                Market Intelligence Engine
+              </div>
+              <div className="space-y-4">
+                <h1 className="max-w-4xl text-4xl font-bold leading-tight md:text-6xl">
+                  Intelligence that feels like a product, not just a chart dump.
+                </h1>
+                <p className="max-w-2xl text-base leading-7 text-white/70 md:text-lg">
+                  Inspired by premium real-estate analytics experiences, this page turns raw listing data into a
+                  decision layer for pricing, district selection, supply discovery, and buyer targeting.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-1">
+              {highlightMetrics.map((metric) => (
+                <div key={metric.label} className="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur">
+                  <p className="text-xs uppercase tracking-[0.18em] text-white/45">{metric.label}</p>
+                  <p className={`mt-3 text-3xl font-bold ${metric.tone}`}>{metric.value}</p>
+                </div>
+              ))}
+            </div>
           </motion.div>
+
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {intelligenceSuites.map((suite, index) => (
+              <motion.div
+                key={suite.title}
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.08 * index, duration: 0.45 }}
+                className="rounded-3xl border border-white/10 bg-white/[0.04] p-6"
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/8 text-amber-300">
+                  <suite.icon className="h-5 w-5" />
+                </div>
+                <h3 className="mt-5 text-lg font-semibold">{suite.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-white/65">{suite.description}</p>
+              </motion.div>
+            ))}
+          </div>
         </div>
       </section>
 
-      <section className="py-8">
+      <section className="py-10 md:py-14">
         <div className="container-custom space-y-6">
           {emptyState && (
-            <Card className="border-slate-200 bg-white">
-              <CardContent className="p-6 text-center">
+            <Card className="border-slate-200 bg-white shadow-sm">
+              <CardContent className="p-8 text-center">
                 <p className="text-sm text-muted-foreground">
                   {data?.message || error || "No plot data available yet. Analytics will appear once listings are added."}
                 </p>
@@ -94,169 +198,209 @@ const DataIntelligencePage = () => {
 
           {!emptyState && (
             <>
-              <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-3">
-                <Card className="border-slate-200 bg-white">
-                  <CardContent className="p-4">
-                    <p className="text-xs text-muted-foreground">Total Plots</p>
-                    <p className="text-3xl font-bold mt-1">
-                      {isLoading ? "--" : data?.totalPlots ?? 0}
+              <div className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+                <Card className="overflow-hidden border-slate-200 bg-white shadow-sm">
+                  <CardHeader className="border-b border-slate-100 bg-slate-50/80">
+                    <CardTitle className="flex items-center gap-2 text-xl">
+                      <BarChart3 className="h-5 w-5 text-amber-500" />
+                      Price Intelligence Board
+                    </CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      Market entry, median comfort zone, and premium ceiling across active plots.
                     </p>
+                  </CardHeader>
+                  <CardContent className="space-y-6 p-6">
+                    <div className="grid gap-4 md:grid-cols-3">
+                      <div className="rounded-2xl bg-slate-950 p-4 text-white">
+                        <p className="text-xs uppercase tracking-[0.18em] text-white/45">Entry Range</p>
+                        <p className="mt-3 text-3xl font-bold">{formatLakhs(data?.priceStats?.min)}</p>
+                      </div>
+                      <div className="rounded-2xl bg-amber-50 p-4 text-slate-950">
+                        <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Market Mean</p>
+                        <p className="mt-3 text-3xl font-bold">{formatLakhs(data?.priceStats?.avg)}</p>
+                      </div>
+                      <div className="rounded-2xl bg-sky-50 p-4 text-slate-950">
+                        <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Premium Edge</p>
+                        <p className="mt-3 text-3xl font-bold">{formatLakhs(data?.priceStats?.max)}</p>
+                      </div>
+                    </div>
+                    <div className="h-80 rounded-3xl border border-slate-100 bg-white p-4">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={priceStatsData}>
+                          <XAxis dataKey="name" axisLine={false} tickLine={false} />
+                          <YAxis axisLine={false} tickLine={false} />
+                          <Tooltip />
+                          <Bar dataKey="value" fill="#f59e0b" radius={[14, 14, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
                   </CardContent>
                 </Card>
-                <Card className="border-slate-200 bg-white">
-                  <CardContent className="p-4">
-                    <p className="text-xs text-muted-foreground">Avg Price (Lakhs)</p>
-                    <p className="text-3xl font-bold mt-1">
-                      {isLoading ? "--" : `INR ${data?.averagePrice ?? 0} L`}
-                    </p>
-                  </CardContent>
-                </Card>
-                <Card className="border-slate-200 bg-white">
-                  <CardContent className="p-4">
-                    <p className="text-xs text-muted-foreground">Avg Area (sqft)</p>
-                    <p className="text-3xl font-bold mt-1">
-                      {isLoading ? "--" : data?.averageAreaSize ?? 0}
-                    </p>
-                  </CardContent>
-                </Card>
-                <Card className="border-slate-200 bg-white">
-                  <CardContent className="p-4">
-                    <p className="text-xs text-muted-foreground">Most Common City</p>
-                    <p className="text-3xl font-bold mt-1">
-                      {isLoading ? "--" : data?.mostCommonCity ?? "N/A"}
-                    </p>
-                  </CardContent>
-                </Card>
-                <Card className="border-slate-200 bg-white">
-                  <CardContent className="p-4">
-                    <p className="text-xs text-muted-foreground">Highest Price Plot</p>
-                    <p className="text-lg font-semibold mt-1 line-clamp-2">
-                      {isLoading
-                        ? "--"
-                        : data?.highestPricePlot?.price ||
-                        (data?.highestPricePlot?.priceLakhs ? `INR ${data.highestPricePlot.priceLakhs} L` : "N/A")}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {data?.highestPricePlot?.district || data?.highestPricePlot?.locality || "City N/A"}
-                    </p>
-                  </CardContent>
-                </Card>
+
+                <div className="space-y-6">
+                  <Card className="border-slate-200 bg-white shadow-sm">
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2 text-xl">
+                        <Flame className="h-5 w-5 text-amber-500" />
+                        Hotspot Snapshot
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="rounded-2xl border border-slate-200 p-4">
+                          <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Top District</p>
+                          <p className="mt-3 text-2xl font-bold">{topCities[0]?.city || data?.mostCommonCity || "N/A"}</p>
+                          <p className="mt-2 text-sm text-muted-foreground">
+                            {topCities[0] ? `${topCities[0].count} listings • Avg ${formatLakhs(topCities[0].avgPriceLakhs)}` : "Waiting for more signals"}
+                          </p>
+                        </div>
+                        <div className="rounded-2xl border border-slate-200 p-4">
+                          <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Typical Plot Size</p>
+                          <p className="mt-3 text-2xl font-bold">{data?.areaStats?.avg ?? 0} sqft</p>
+                          <p className="mt-2 text-sm text-muted-foreground">
+                            Size band between {data?.areaStats?.min ?? 0} and {data?.areaStats?.max ?? 0} sqft
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="rounded-3xl bg-[#0b1220] p-5 text-white">
+                        <div className="flex items-start justify-between gap-4">
+                          <div>
+                            <p className="text-xs uppercase tracking-[0.18em] text-white/45">Premium Listing Signal</p>
+                            <h3 className="mt-3 text-xl font-semibold">
+                              {data?.highestPricePlot?.title || "Highest value plot"}
+                            </h3>
+                            <p className="mt-2 text-sm text-white/65">
+                              {data?.highestPricePlot?.district || data?.highestPricePlot?.locality || "District unavailable"}
+                            </p>
+                          </div>
+                          <div className="rounded-2xl bg-white/8 px-4 py-3 text-right">
+                            <p className="text-xs uppercase tracking-[0.16em] text-white/45">Top Price</p>
+                            <p className="mt-2 text-2xl font-bold">
+                              {data?.highestPricePlot?.priceLakhs ? formatLakhs(data.highestPricePlot.priceLakhs) : data?.highestPricePlot?.price || "N/A"}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="border-slate-200 bg-white shadow-sm">
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2 text-xl">
+                        <Layers3 className="h-5 w-5 text-sky-500" />
+                        Area Mix
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="h-72 rounded-3xl border border-slate-100 bg-white p-4">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={areaStatsData}>
+                            <XAxis dataKey="name" axisLine={false} tickLine={false} />
+                            <YAxis axisLine={false} tickLine={false} />
+                            <Tooltip />
+                            <Bar dataKey="value" fill="#0ea5e9" radius={[14, 14, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
               </div>
 
-              <Card className="border-slate-200 bg-white">
-                <CardHeader className="flex flex-row items-center justify-between">
-                  <CardTitle className="text-xl flex items-center gap-2">
-                    <BarChart3 className="w-5 h-5 text-accent" />
-                    Price Analytics
-                  </CardTitle>
-                  <p className="text-xs text-muted-foreground">Min, average, and max price in lakhs</p>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="h-72">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={priceStatsData}>
-                        <XAxis dataKey="name" />
-                        <YAxis />
-                        <Tooltip />
-                        <Bar dataKey="value" fill="#f59e0b" radius={[6, 6, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <div className="grid md:grid-cols-3 gap-3">
-                    <div className="rounded-lg border border-slate-200 p-3">
-                      <p className="text-xs text-muted-foreground">Min</p>
-                      <p className="text-lg font-semibold mt-1">INR {data?.priceStats?.min ?? 0} L</p>
-                    </div>
-                    <div className="rounded-lg border border-slate-200 p-3">
-                      <p className="text-xs text-muted-foreground">Average</p>
-                      <p className="text-lg font-semibold mt-1">INR {data?.priceStats?.avg ?? 0} L</p>
-                    </div>
-                    <div className="rounded-lg border border-slate-200 p-3">
-                      <p className="text-xs text-muted-foreground">Max</p>
-                      <p className="text-lg font-semibold mt-1">INR {data?.priceStats?.max ?? 0} L</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <div className="grid lg:grid-cols-2 gap-6">
-                <Card className="border-slate-200 bg-white">
+              <div className="grid gap-6 lg:grid-cols-[1fr_0.95fr]">
+                <Card className="border-slate-200 bg-white shadow-sm">
                   <CardHeader>
-                    <CardTitle className="text-xl flex items-center gap-2">
-                      <BrainCircuit className="w-5 h-5 text-accent" />
-                      Top Cities By Listings
+                    <CardTitle className="flex items-center gap-2 text-xl">
+                      <MapPin className="h-5 w-5 text-amber-500" />
+                      District Momentum
                     </CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      Where listing depth and average ticket size are building visible momentum.
+                    </p>
                   </CardHeader>
-                  <CardContent className="space-y-3">
-                    {data?.topCities?.map(city => (
-                      <div key={city.city} className="rounded-xl border border-slate-200 p-4 bg-gradient-to-br from-white to-slate-50">
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="font-semibold line-clamp-1">{city.city}</p>
-                          <span className="text-xs px-2 py-1 rounded-full bg-emerald-100 text-emerald-700">
-                            {city.count} listings
-                          </span>
+                  <CardContent className="grid gap-4 md:grid-cols-2">
+                    {topCities.map((city, index) => (
+                      <div
+                        key={city.city}
+                        className={`rounded-3xl border p-5 ${index === 0 ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50"}`}
+                      >
+                        <div className="flex items-start justify-between gap-4">
+                          <div>
+                            <p className="text-xs uppercase tracking-[0.18em] text-slate-500">District</p>
+                            <h3 className="mt-2 text-xl font-semibold">{city.city}</h3>
+                          </div>
+                          <div className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-sm">
+                            #{index + 1}
+                          </div>
                         </div>
-                        <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5" />
-                          Avg INR {city.avgPriceLakhs} L
-                        </p>
+                        <div className="mt-5 grid grid-cols-2 gap-3">
+                          <div className="rounded-2xl bg-white p-3">
+                            <p className="text-xs text-slate-500">Listings</p>
+                            <p className="mt-2 text-2xl font-bold">{city.count}</p>
+                          </div>
+                          <div className="rounded-2xl bg-white p-3">
+                            <p className="text-xs text-slate-500">Avg Price</p>
+                            <p className="mt-2 text-2xl font-bold">{city.avgPriceLakhs}L</p>
+                          </div>
+                        </div>
                       </div>
                     ))}
                   </CardContent>
                 </Card>
 
                 <div className="space-y-6">
-                  <Card className="border-slate-200 bg-white">
+                  <Card className="border-slate-200 bg-white shadow-sm">
                     <CardHeader>
-                      <CardTitle className="text-xl flex items-center gap-2">
-                        <TrendingUp className="w-5 h-5 text-accent" />
-                        Area Analytics
+                      <CardTitle className="flex items-center gap-2 text-xl">
+                        <Building2 className="h-5 w-5 text-amber-500" />
+                        Compliance & Preference Signals
                       </CardTitle>
                     </CardHeader>
-                    <CardContent className="space-y-4">
-                      <div className="h-56">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={areaStatsData}>
-                            <XAxis dataKey="name" />
-                            <YAxis />
-                            <Tooltip />
-                            <Bar dataKey="value" fill="#0ea5e9" radius={[6, 6, 0, 0]} />
-                          </BarChart>
-                        </ResponsiveContainer>
+                    <CardContent className="grid gap-6 md:grid-cols-2">
+                      <div>
+                        <p className="mb-3 text-sm font-medium text-slate-600">Facing Distribution</p>
+                        <div className="space-y-3">
+                          {topFacing.map((item) => (
+                            <div key={item.label} className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3 text-sm">
+                              <span>{item.label}</span>
+                              <span className="font-semibold text-slate-700">{item.count}</span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                      <div className="grid grid-cols-3 gap-3">
-                        <div className="rounded-lg border border-slate-200 p-3">
-                          <p className="text-xs text-muted-foreground">Min</p>
-                          <p className="text-lg font-semibold mt-1">{data?.areaStats?.min ?? 0} sqft</p>
-                        </div>
-                        <div className="rounded-lg border border-slate-200 p-3">
-                          <p className="text-xs text-muted-foreground">Average</p>
-                          <p className="text-lg font-semibold mt-1">{data?.areaStats?.avg ?? 0} sqft</p>
-                        </div>
-                        <div className="rounded-lg border border-slate-200 p-3">
-                          <p className="text-xs text-muted-foreground">Max</p>
-                          <p className="text-lg font-semibold mt-1">{data?.areaStats?.max ?? 0} sqft</p>
+                      <div>
+                        <p className="mb-3 text-sm font-medium text-slate-600">Approval Distribution</p>
+                        <div className="space-y-3">
+                          {topApprovals.map((item) => (
+                            <div key={item.label} className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3 text-sm">
+                              <span>{item.label}</span>
+                              <span className="font-semibold text-slate-700">{item.count}</span>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     </CardContent>
                   </Card>
 
-                  <Card className="border-slate-200 bg-white">
+                  <Card className="border-slate-200 bg-white shadow-sm">
                     <CardHeader>
-                      <CardTitle className="text-xl flex items-center gap-2">
-                        <Flame className="w-5 h-5 text-accent" />
-                        Demand Insights
+                      <CardTitle className="flex items-center gap-2 text-xl">
+                        <TrendingUp className="h-5 w-5 text-sky-500" />
+                        Feature Intelligence
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
                       <div className="flex flex-wrap gap-2">
-                        {data?.topCities?.map(area => (
+                        {topFeatures.map((feature) => (
                           <span
-                            key={area.city}
-                            className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 text-xs text-accent"
+                            key={feature.label}
+                            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700"
                           >
-                            {area.city}
-                            <span className="text-slate-700">({area.count})</span>
+                            {feature.label}
+                            <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-500">
+                              {feature.count}
+                            </span>
                           </span>
                         ))}
                       </div>
@@ -264,61 +408,6 @@ const DataIntelligencePage = () => {
                   </Card>
                 </div>
               </div>
-
-              <Card className="border-slate-200 bg-white">
-                <CardHeader>
-                  <CardTitle className="text-xl flex items-center gap-2">
-                    <BarChart3 className="w-5 h-5 text-accent" />
-                    Facing & Approval Insights
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="grid md:grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-2">Facing Distribution</p>
-                    <div className="space-y-2">
-                      {data?.facingDistribution?.map(item => (
-                        <div key={item.label} className="flex items-center justify-between text-sm">
-                          <span>{item.label}</span>
-                          <span className="text-muted-foreground">{item.count}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-2">Approval Distribution</p>
-                    <div className="space-y-2">
-                      {data?.approvalDistribution?.map(item => (
-                        <div key={item.label} className="flex items-center justify-between text-sm">
-                          <span>{item.label}</span>
-                          <span className="text-muted-foreground">{item.count}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="border-slate-200 bg-white">
-                <CardHeader>
-                  <CardTitle className="text-xl flex items-center gap-2">
-                    <BarChart3 className="w-5 h-5 text-accent" />
-                    Feature Insights
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex flex-wrap gap-2">
-                    {data?.featureInsights?.map(feature => (
-                      <span
-                        key={feature.label}
-                        className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 text-xs text-accent"
-                      >
-                        {feature.label}
-                        <span className="text-slate-700">({feature.count})</span>
-                      </span>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
             </>
           )}
         </div>

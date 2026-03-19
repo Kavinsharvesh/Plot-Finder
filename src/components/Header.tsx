@@ -41,6 +41,7 @@ const Header = () => {
     { label: "Buy", href: "/buy" },
     { label: "Map", href: "/map" },
     { label: "Recommendations", href: "/recommendations" },
+    { label: "Data Intelligence", href: "/data-intelligence" },
     { label: "Sell", href: "/sell" },
     { label: "Services", href: "/services" },
     { label: "Resources", href: "/resources" },

@@ -2,6 +2,7 @@
 import Hero from "@/components/Hero";
 import Stats from "@/components/Stats";
 import FeaturedPlots from "@/components/FeaturedPlots";
+import DataIntelligencePreview from "@/components/DataIntelligencePreview";
 import Services from "@/components/Services";
 import Footer from "@/components/Footer";
 
@@ -13,6 +14,7 @@ const Index = () => {
         <Hero />
         <Stats />
         <FeaturedPlots />
+        <DataIntelligencePreview />
         <Services />
       </main>
       <Footer />
@@ -21,4 +23,3 @@ const Index = () => {
 };
 
 export default Index;
-
