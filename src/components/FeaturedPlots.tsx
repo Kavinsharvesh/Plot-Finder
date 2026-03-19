@@ -235,4 +235,3 @@ const FeaturedPlots = () => {
 };
 
 export default FeaturedPlots;
-
