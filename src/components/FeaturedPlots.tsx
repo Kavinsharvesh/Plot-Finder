@@ -1,10 +1,10 @@
 import { motion, useInView } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { MapPin, ArrowRight, Ruler, Loader2, ImageOff } from "lucide-react";
+import { MapPin, ArrowRight, Ruler, Loader2 } from "lucide-react";
 import { tnSamplePlots } from "@/data/tnMarketplace";
 import { fetchListings } from "@/lib/api";
-import { resolveMediaUrl } from "@/lib/media";
+import { getPlotPlaceholder, resolveMediaUrl } from "@/lib/media";
 
 const zones = ["All", "Residential", "Commercial", "Agricultural", "Farm"];
 
@@ -170,14 +170,15 @@ const FeaturedPlots = () => {
                       alt={plot.title}
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = "none";
-                        (e.target as HTMLImageElement).parentElement?.classList.add("flex", "items-center", "justify-center");
+                        (e.target as HTMLImageElement).src = getPlotPlaceholder(plot.id || plot.title);
                       }}
                     />
                   ) : (
-                    <div className="h-full w-full flex items-center justify-center">
-                      <ImageOff className="w-10 h-10 text-slate-400" />
-                    </div>
+                    <img
+                      src={getPlotPlaceholder(plot.id || plot.title)}
+                      alt={plot.title}
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
                   )}
                   {/* API badge */}
                   {plot.source === "api" && (

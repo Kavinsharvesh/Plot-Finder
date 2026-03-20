@@ -31,6 +31,31 @@ const parseAmenities = (raw) => {
 };
 
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
+const MIN_PUBLIC_PRICE_LAKHS = 1;
+const MIN_PUBLIC_AREA_SQFT = 300;
+
+const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+
+const isValidCoordinate = (value, min, max) => isFiniteNumber(value) && value >= min && value <= max;
+
+const buildPublicListingFilter = (baseFilter = {}) => ({
+    ...baseFilter,
+    status: 'approved',
+    priceLakhs: { $gte: MIN_PUBLIC_PRICE_LAKHS },
+    sizeSqft: { $gte: MIN_PUBLIC_AREA_SQFT },
+    latitude: { $gte: -90, $lte: 90 },
+    longitude: { $gte: -180, $lte: 180 },
+});
+
+const isPublicListingSafe = (listing) =>
+    listing &&
+    listing.status === 'approved' &&
+    isFiniteNumber(listing.priceLakhs) &&
+    listing.priceLakhs >= MIN_PUBLIC_PRICE_LAKHS &&
+    isFiniteNumber(listing.sizeSqft) &&
+    listing.sizeSqft >= MIN_PUBLIC_AREA_SQFT &&
+    isValidCoordinate(listing.latitude, -90, 90) &&
+    isValidCoordinate(listing.longitude, -180, 180);
 
 // GET /api/listings/stats - public stats for homepage
 router.get('/stats', async (req, res) => {
@@ -224,7 +249,7 @@ router.post(
 router.get('/', async (req, res) => {
     try {
         const { status, district, q, page, limit } = req.query;
-        const filter = { status: 'approved' };
+        const filter = buildPublicListingFilter();
 
         if (status && status !== 'approved') {
             return res.status(403).json({ message: 'Only approved listings are available in public feed' });
@@ -251,9 +276,13 @@ router.get('/', async (req, res) => {
 // GET /api/listings/:id/proximity - nearby places around a plot
 router.get('/:id/proximity', async (req, res) => {
     try {
-        const listing = await Listing.findById(req.params.id).select('title latitude longitude locality district location');
+        const listing = await Listing.findById(req.params.id).select('title latitude longitude locality district location status priceLakhs sizeSqft');
 
         if (!listing) {
+            return res.status(404).json({ message: 'Listing not found' });
+        }
+
+        if (!isPublicListingSafe(listing)) {
             return res.status(404).json({ message: 'Listing not found' });
         }
 
@@ -295,6 +324,10 @@ router.get('/:id', async (req, res) => {
         const listing = await Listing.findById(req.params.id).populate('userId', 'name email phone');
 
         if (!listing) {
+            return res.status(404).json({ message: 'Listing not found' });
+        }
+
+        if (!isPublicListingSafe(listing)) {
             return res.status(404).json({ message: 'Listing not found' });
         }
 

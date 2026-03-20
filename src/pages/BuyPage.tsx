@@ -28,7 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchListingById, fetchListings, getStoredUser, isAuthenticated, submitContact } from "@/lib/api";
-import { resolveMediaUrl } from "@/lib/media";
+import { getPlotPlaceholder, resolveMediaUrl } from "@/lib/media";
 import { tamilNaduDistricts } from "@/data/tnMarketplace";
 import { toast } from "sonner";
 
@@ -773,17 +773,21 @@ const BuyPage = () => {
                   const inCompare = compareIds.includes(plot._id);
                   const isContactOpen = activeContactId === plot._id;
                   const coverImage = resolveMediaUrl(plot.imageUrl || plot.images?.[0] || plot.photos?.[0]);
+                  const fallbackImage = getPlotPlaceholder(plot._id || plot.title);
 
                   return (
                     <Card key={plot._id} className="overflow-hidden border border-slate-200 bg-white">
                       <CardContent className="p-0">
                         <div className="grid md:grid-cols-[270px_1fr]">
                           <div className="relative min-h-[250px] overflow-hidden bg-slate-200">
-                            {coverImage ? (
-                              <img src={coverImage} alt={plot.title} className="absolute inset-0 h-full w-full object-cover" />
-                            ) : (
-                              <div className="absolute inset-0 bg-gradient-to-br from-slate-800 to-slate-900" />
-                            )}
+                            <img
+                              src={coverImage || fallbackImage}
+                              alt={plot.title}
+                              className="absolute inset-0 h-full w-full object-cover"
+                              onError={(event) => {
+                                (event.target as HTMLImageElement).src = fallbackImage;
+                              }}
+                            />
                             <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-black/10 p-4 flex flex-col justify-between">
                               <span className="inline-flex w-fit rounded-full bg-amber-400/90 px-2 py-1 text-xs font-semibold text-slate-900 uppercase">
                                 {plot.plotType}
@@ -993,6 +997,5 @@ const BuyPage = () => {
 };
 
 export default BuyPage;
-
 
 

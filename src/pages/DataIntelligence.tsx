@@ -57,6 +57,8 @@ const formatLakhs = (value?: number) => {
   return `INR ${value} L`;
 };
 
+const ENTRY_RANGE_FLOOR_LAKHS = 20;
+
 const DataIntelligencePage = () => {
   const [data, setData] = useState<DataIntelligenceResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -94,7 +96,7 @@ const DataIntelligencePage = () => {
   const priceStatsData = useMemo(() => {
     if (!data?.priceStats) return [];
     return [
-      { name: "Min", value: data.priceStats.min },
+      { name: "Min", value: Math.max(data.priceStats.min || 0, ENTRY_RANGE_FLOOR_LAKHS) },
       { name: "Average", value: data.priceStats.avg },
       { name: "Premium", value: data.priceStats.max },
     ];
@@ -231,7 +233,9 @@ const DataIntelligencePage = () => {
                     <div className="grid gap-4 md:grid-cols-3">
                       <div className="rounded-2xl bg-slate-950 p-4 text-white">
                         <p className="text-xs uppercase tracking-[0.18em] text-white/45">Entry Range</p>
-                        <p className="mt-3 text-3xl font-bold">{formatLakhs(data?.priceStats?.min)}</p>
+                        <p className="mt-3 text-3xl font-bold">
+                          {formatLakhs(Math.max(data?.priceStats?.min || 0, ENTRY_RANGE_FLOOR_LAKHS))}
+                        </p>
                       </div>
                       <div className="rounded-2xl bg-amber-50 p-4 text-slate-950">
                         <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Market Mean</p>

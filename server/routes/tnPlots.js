@@ -7,6 +7,26 @@ const router = express.Router();
 
 const { scrapeHousingApi, normalizeHousingItem } = require("../services/scraper");
 
+function isValidRecommendationPlot(plot) {
+    const price = Number(plot?.price);
+    const areaSqft = Number(plot?.area_sqft);
+    const lat = Number(plot?.lat);
+    const lng = Number(plot?.lng);
+
+    return (
+        Number.isFinite(price) &&
+        price > 0 &&
+        Number.isFinite(areaSqft) &&
+        areaSqft >= 300 &&
+        Number.isFinite(lat) &&
+        lat >= -90 &&
+        lat <= 90 &&
+        Number.isFinite(lng) &&
+        lng >= -180 &&
+        lng <= 180
+    );
+}
+
 async function scrapePlots(city) {
     // Formulation of Housing.com plots URL for the city
     const url = `https://housing.com/in/buy/plots/${city.toLowerCase()}`;
@@ -42,7 +62,7 @@ async function scrapePlots(city) {
                 lng: lng,
                 source: "housing"
             };
-        });
+        }).filter(isValidRecommendationPlot);
 
         console.log(`✅ Retrieved ${plots.length} plots for ${city}`);
         return plots;
@@ -67,7 +87,7 @@ router.get("/", async (req, res) => {
         const cached = await TNPlot.find({ city });
 
         if (cached.length > 0) {
-            return res.json(cached);
+            return res.json(cached.filter(isValidRecommendationPlot));
         }
 
         const scraped = await scrapePlots(city);

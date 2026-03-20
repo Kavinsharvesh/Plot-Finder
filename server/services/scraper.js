@@ -7,6 +7,35 @@
 const axios = require('axios');
 const Property = require('../models/Property');
 
+function parseAreaToSqft(value, explicitUnit = '') {
+    const raw = String(value || '').trim().toLowerCase();
+    const unit = String(explicitUnit || '').trim().toLowerCase();
+    if (!raw && !unit) return 0;
+
+    const match = raw.match(/([\d,.]+)/);
+    if (!match) return 0;
+
+    const amount = parseFloat(match[1].replace(/,/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) return 0;
+
+    const combined = `${raw} ${unit}`.trim();
+
+    if (combined.includes('sq ft') || combined.includes('sqft') || combined.includes('square feet') || combined.includes('sft')) {
+        return amount;
+    }
+    if (combined.includes('cent') || combined.includes('cents')) {
+        return amount * 435.6;
+    }
+    if (combined.includes('ground') || combined.includes('grounds')) {
+        return amount * 2400;
+    }
+    if (combined.includes('acre') || combined.includes('acres')) {
+        return amount * 43560;
+    }
+
+    return amount;
+}
+
 // ─── Normalize Housing API Data into our Property schema ───
 function normalizeHousingItem(item) {
     // Get numeric price from max_price or min_price
@@ -25,9 +54,8 @@ function normalizeHousingItem(item) {
 
     // Parse sqft from string if possible
     if (item.property_information && item.property_information.area) {
-        let areaMatch = item.property_information.area.match(/([\d,\.]+)/);
-        if (areaMatch) {
-            lotSizeSqftNum = parseFloat(areaMatch[1].replace(/,/g, ''));
+        lotSizeSqftNum = parseAreaToSqft(item.property_information.area);
+        if (lotSizeSqftNum) {
             lotSizeAcresNum = lotSizeSqftNum / 43560;
             if (!lotSizeStr) lotSizeStr = item.property_information.area;
         }
@@ -37,7 +65,7 @@ function normalizeHousingItem(item) {
     if (!lotSizeSqftNum && item.area_config && Array.isArray(item.area_config) && item.area_config.length > 0) {
         const areaInfo = item.area_config[0].area_info;
         if (areaInfo && areaInfo.value) {
-            lotSizeSqftNum = parseFloat(areaInfo.value);
+            lotSizeSqftNum = parseAreaToSqft(areaInfo.display_area || areaInfo.value, areaInfo.unit || 'sqft');
             if (!lotSizeStr) lotSizeStr = `${areaInfo.display_area || areaInfo.value} ${areaInfo.unit || 'sqft'}`;
         }
     }

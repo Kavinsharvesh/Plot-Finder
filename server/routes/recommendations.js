@@ -60,6 +60,26 @@ function mapListingToPlot(listing) {
   };
 }
 
+function isValidRecommendationPlot(plot) {
+  const price = Number(plot?.price);
+  const areaSqft = Number(plot?.area_sqft);
+  const lat = Number(plot?.lat);
+  const lng = Number(plot?.lng);
+
+  return (
+    Number.isFinite(price) &&
+    price > 0 &&
+    Number.isFinite(areaSqft) &&
+    areaSqft >= 300 &&
+    Number.isFinite(lat) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    Number.isFinite(lng) &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
 router.get("/", async (req, res) => {
 
   try {
@@ -173,7 +193,7 @@ router.get("/", async (req, res) => {
     let plots = [
       ...tnPlots,
       ...listingRows.map(mapListingToPlot),
-    ];
+    ].filter(isValidRecommendationPlot);
 
     if (parsedRadiusKm.value !== null && parsedLat.value !== null && parsedLng.value !== null) {
       plots = plots.filter((plot) => {

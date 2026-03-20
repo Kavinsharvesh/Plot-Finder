@@ -24,7 +24,7 @@ import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { fetchListingById, fetchListingProximity, isAuthenticated, type ListingProximityResponse, type ProximityPlace } from "@/lib/api";
-import { resolveMediaUrl } from "@/lib/media";
+import { getNearbyPlaceFallbackImage, getNearbyPlaceImage, getPlotPlaceholder, resolveMediaUrl } from "@/lib/media";
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || "";
 
@@ -99,6 +99,14 @@ const proximityIconMap = {
   bus_stop: Bus,
   mall: ShoppingBag,
 } satisfies Record<ProximityPlace["category"], typeof GraduationCap>;
+
+const proximityTaglineMap = {
+  school: "Daily commute support for families",
+  hospital: "Emergency access within easy reach",
+  railway_station: "Regional connectivity for long-distance travel",
+  bus_stop: "Public transport access near the plot",
+  mall: "Retail and lifestyle convenience nearby",
+} satisfies Record<ProximityPlace["category"], string>;
 
 const toPlotFeatureCollection = (center: [number, number]): GeoJSON.FeatureCollection => ({
   type: "FeatureCollection",
@@ -626,7 +634,7 @@ const PlotDetailsPage = () => {
 
   const heroImage =
     galleryImages[activeImageIndex] ||
-    "https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=1200&h=800&fit=crop";
+    getPlotPlaceholder(listing._id || listing.title);
 
   return (
     <div className="min-h-screen bg-[#f6f3ed] text-slate-900">
@@ -851,21 +859,42 @@ const PlotDetailsPage = () => {
                                 key={place.id}
                                 type="button"
                                 onClick={() => handlePlaceSelect(place.id)}
-                                className={`w-full rounded-2xl border px-4 py-3 text-left transition-colors ${
+                                className={`w-full rounded-3xl border p-3 text-left transition-colors ${
                                   selectedNearbyId === place.id
                                     ? "border-amber-400 bg-amber-50"
                                     : "border-[#e4dccf] bg-white hover:border-amber-300 hover:bg-amber-50/40"
                                 }`}
                               >
-                                <div className="flex items-start justify-between gap-3">
-                                  <div>
-                                    <p className="font-semibold text-slate-900">{place.name}</p>
-                                    <p className="mt-1 text-sm text-slate-600">{place.distanceKm} km away</p>
-                                    {place.address && (
-                                      <p className="mt-1 text-xs text-slate-500">{place.address}</p>
-                                    )}
+                                <div className="grid gap-4 md:grid-cols-[148px_minmax(0,1fr)] md:items-center">
+                                  <div className="relative overflow-hidden rounded-[22px] bg-[#efe6d6]">
+                                    <img
+                                      src={getNearbyPlaceImage(place.category, place.name)}
+                                      alt={place.name}
+                                      className="h-28 w-full object-cover md:h-32"
+                                      onError={(event) => {
+                                        (event.target as HTMLImageElement).src = getNearbyPlaceFallbackImage(place.category, place.name);
+                                      }}
+                                    />
+                                    <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/5 to-transparent" />
+                                    <div className="absolute left-3 top-3 inline-flex items-center gap-2 rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-900">
+                                      <GroupIcon className="h-3.5 w-3.5" />
+                                      {group.label}
+                                    </div>
                                   </div>
-                                  <span className="text-xs font-semibold text-amber-700">Show on map</span>
+
+                                  <div className="flex items-start justify-between gap-3">
+                                    <div>
+                                      <p className="font-semibold text-slate-900">{place.name}</p>
+                                      <p className="mt-1 text-sm text-slate-600">{place.distanceKm} km away</p>
+                                      <p className="mt-2 text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
+                                        {proximityTaglineMap[place.category]}
+                                      </p>
+                                      {place.address && (
+                                        <p className="mt-2 text-xs text-slate-500">{place.address}</p>
+                                      )}
+                                    </div>
+                                    <span className="shrink-0 text-xs font-semibold text-amber-700">Show on map</span>
+                                  </div>
                                 </div>
                               </button>
                             ))}
@@ -985,5 +1014,3 @@ const PlotDetailsPage = () => {
 };
 
 export default PlotDetailsPage;
-
-
