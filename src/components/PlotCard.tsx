@@ -1,37 +1,22 @@
+import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowRight, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { RecommendedTNPlot } from "@/lib/api";
 
-export type PlotDetailsPayload = {
-  id: string;
-  title: string;
-  priceLakhs: number;
-  areaSqft: number;
-  distanceKm: number;
-  matchPercent: number;
-  location: string;
-  coordinates?: { lat: number; lng: number };
-  description?: string;
-  source?: string;
-  city: string;
-  area: string;
-  imageUrl?: string;
-};
-
 interface PlotCardProps {
   plot: RecommendedTNPlot;
   index: number;
   isHighlighted: boolean;
   onSelect: (plotKey: string) => void;
-  onViewDetails: (payload: PlotDetailsPayload) => void;
 }
 
 const getPlotKey = (plot: RecommendedTNPlot, index: number) =>
   plot._id || `${plot.area}-${plot.lat}-${plot.lng}-${index}`;
 
-const PlotCard = ({ plot, index, isHighlighted, onSelect, onViewDetails }: PlotCardProps) => {
+const PlotCard = ({ plot, index, isHighlighted, onSelect }: PlotCardProps) => {
+  const navigate = useNavigate();
   const plotKey = getPlotKey(plot, index);
   const priceLakhs = Math.round((plot.price || 0) / 100000);
   const matchPercent = Math.round((plot.match_score || plot.similarity_score) * 100);
@@ -53,7 +38,7 @@ const PlotCard = ({ plot, index, isHighlighted, onSelect, onViewDetails }: PlotC
         } hover:-translate-y-1 hover:border-amber-300 hover:shadow-[0_22px_48px_-26px_rgba(15,23,42,0.38)]`}
       >
         <CardContent className="h-full p-0">
-          <div className="flex h-full flex-col md:grid md:grid-cols-[1.05fr_0.95fr]">
+          <div className="flex h-full flex-col">
             <div className="relative min-h-[208px] overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800">
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(245,158,11,0.22),_transparent_32%),radial-gradient(circle_at_left,_rgba(56,189,248,0.16),_transparent_30%)]" />
               <div className="relative flex h-full flex-col justify-between p-5 text-white">
@@ -89,9 +74,9 @@ const PlotCard = ({ plot, index, isHighlighted, onSelect, onViewDetails }: PlotC
               </div>
             </div>
 
-            <div className="flex h-full min-h-0 flex-col justify-between p-5">
+            <div className="flex h-full min-h-0 flex-col justify-between gap-5 p-5">
               <div className="space-y-4">
-                <div className="grid grid-cols-3 gap-3 text-sm">
+                <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
                   <div className="rounded-2xl bg-slate-50 p-3">
                     <p className="text-[11px] uppercase tracking-[0.16em] text-slate-500">Area</p>
                     <p className="mt-2 text-base font-semibold text-slate-950">{plot.area_sqft || 0} sqft</p>
@@ -110,7 +95,7 @@ const PlotCard = ({ plot, index, isHighlighted, onSelect, onViewDetails }: PlotC
                   <p className="text-sm font-semibold text-slate-900">Location</p>
                   <p className="text-sm leading-6 text-slate-600">{location}</p>
                   <p className="line-clamp-2 text-sm leading-6 text-slate-500">
-                    {plot.title || "A recommended plot with a strong district and budget fit."}
+                    {`${plot.area || "Recommended plot"} in ${plot.city || "Tamil Nadu"} - matched to your budget and location`}
                   </p>
                 </div>
               </div>
@@ -120,24 +105,7 @@ const PlotCard = ({ plot, index, isHighlighted, onSelect, onViewDetails }: PlotC
                   className="group rounded-full bg-gradient-to-r from-amber-400 via-amber-300 to-orange-400 px-4 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-400/20 transition-all duration-200 hover:scale-[1.05] hover:shadow-amber-400/35 hover:ring-2 hover:ring-amber-400/50 active:scale-[0.97]"
                   onClick={(event) => {
                     event.stopPropagation();
-                    onViewDetails({
-                      id: plot._id || plotKey,
-                      title: plot.area || "Recommended Plot",
-                      priceLakhs,
-                      areaSqft: plot.area_sqft || 0,
-                      distanceKm: plot.distance,
-                      matchPercent,
-                      location,
-                      coordinates: { lat: plot.lat, lng: plot.lng },
-                      description: plot.title,
-                      source: plot.source,
-                      city: plot.city,
-                      area: plot.area,
-                      imageUrl:
-                        (plot as RecommendedTNPlot & { imageUrl?: string; image?: string }).imageUrl ||
-                        (plot as RecommendedTNPlot & { imageUrl?: string; image?: string }).image ||
-                        undefined,
-                    });
+                    navigate(`/plot/${plot._id || plotKey}`);
                   }}
                 >
                   <span>View Details</span>

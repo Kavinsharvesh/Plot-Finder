@@ -341,7 +341,7 @@ const MapView = () => {
     content.appendChild(details);
 
     const action = document.createElement("a");
-    action.href = `/plots/${selectedListing._id}`;
+    action.href = `/plot/${selectedListing._id}`;
     action.className =
       "mt-3 inline-flex items-center rounded-xl bg-amber-400 px-3 py-2 text-xs font-semibold text-slate-950 no-underline";
     action.textContent = "View Details";
@@ -454,7 +454,7 @@ const MapView = () => {
                     Focus on map
                   </button>
                   <Link
-                    to={`/plots/${plot._id}`}
+                    to={`/plot/${plot._id}`}
                     className="inline-flex items-center gap-1 text-xs text-amber-700 hover:text-amber-800"
                   >
                     View Details <ArrowRight className="h-3 w-3" />

@@ -429,7 +429,7 @@ const DashboardPage = () => {
                                                         <div className="flex-1 p-4">
                                                             <div className="flex items-start justify-between gap-3">
                                                                 <div>
-                                                                    <Link to={`/plots/${listing._id}`} className="text-lg font-bold hover:text-amber-600 transition-colors">
+                                                                    <Link to={`/plot/${listing._id}`} className="text-lg font-bold hover:text-amber-600 transition-colors">
                                                                         {listing.title}
                                                                     </Link>
                                                                     <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
@@ -457,11 +457,13 @@ const DashboardPage = () => {
                                                             </div>
 
                                                             <div className="flex gap-2 mt-3 justify-end">
-                                                                <Link to={`/plots/${listing._id}`}>
-                                                                    <Button variant="outline" size="sm">
-                                                                        View <ChevronRight className="w-3 h-3 ml-1" />
-                                                                    </Button>
-                                                                </Link>
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() => navigate(`/plot/${listing._id}`)}
+                                                                >
+                                                                    View <ChevronRight className="w-3 h-3 ml-1" />
+                                                                </Button>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -514,9 +516,14 @@ const DashboardPage = () => {
                                                     <p className="text-sm text-muted-foreground mt-1">{listing.locality}, {listing.district}</p>
                                                     <p className="text-xl font-bold text-amber-600 mt-2">₹{listing.priceLakhs} L</p>
                                                     <div className="mt-3 grid grid-cols-2 gap-2">
-                                                        <Link to={`/plots/${listing._id}`}>
-                                                            <Button variant="outline" size="sm" className="w-full">View Details</Button>
-                                                        </Link>
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
+                                                            className="w-full"
+                                                            onClick={() => navigate(`/plot/${listing._id}`)}
+                                                        >
+                                                            View Details
+                                                        </Button>
                                                         <Button
                                                             variant="outline"
                                                             size="sm"

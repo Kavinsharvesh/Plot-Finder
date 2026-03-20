@@ -84,7 +84,10 @@ const DataIntelligencePreview = () => {
                 </Button>
               </Link>
               <Link to="/recommendations">
-                <Button variant="outline" className="border-white/15 bg-white/5 text-white hover:bg-white/10">
+                <Button
+                  variant="outline"
+                  className="border-white/10 bg-white/5 text-white/90 transition-colors duration-200 hover:border-white/15 hover:bg-white/[0.08] hover:text-white"
+                >
                   Open Recommendations
                 </Button>
               </Link>

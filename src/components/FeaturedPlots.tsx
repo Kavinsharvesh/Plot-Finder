@@ -1,6 +1,6 @@
 import { motion, useInView } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { MapPin, ArrowRight, Ruler, Loader2 } from "lucide-react";
 import { tnSamplePlots } from "@/data/tnMarketplace";
 import { fetchListings } from "@/lib/api";
@@ -35,6 +35,7 @@ interface DisplayPlot {
 }
 
 const FeaturedPlots = () => {
+  const navigate = useNavigate();
   const [activeZone, setActiveZone] = useState("All");
   const [apiPlots, setApiPlots] = useState<DisplayPlot[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -160,7 +161,16 @@ const FeaturedPlots = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={isInView ? { opacity: 1, y: 0 } : {}}
                 transition={{ delay: 0.2 + index * 0.08 }}
-                className="card-premium overflow-hidden group"
+                className="card-premium group overflow-hidden cursor-pointer"
+                role="link"
+                tabIndex={0}
+                onClick={() => navigate(`/plot/${plot.id}`)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    navigate(`/plot/${plot.id}`);
+                  }
+                }}
               >
                 {/* Image */}
                 <div className="h-52 w-full bg-gradient-to-br from-slate-200 to-slate-300 relative overflow-hidden">
@@ -206,12 +216,16 @@ const FeaturedPlots = () => {
                   <p className="text-2xl font-bold mt-3">
                     ₹{plot.priceLakhs} <span className="text-sm text-muted-foreground font-normal">Lakhs</span>
                   </p>
-                  <Link
-                    to={plot.source === "api" ? `/plots/${plot.id}` : `/plots/${plot.id}`}
-                    className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-accent transition-colors"
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      navigate(`/plot/${plot.id}`);
+                    }}
+                    className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 transition-colors hover:text-accent"
                   >
                     View Details <ArrowRight className="w-4 h-4" />
-                  </Link>
+                  </button>
                 </div>
               </motion.div>
             ))}

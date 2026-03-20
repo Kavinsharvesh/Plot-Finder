@@ -27,24 +27,27 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <ScrollToTop />
-        <Routes>
-          <Route path="/" element={<Index />} />
-          <Route path="/map" element={<MapPage />} />
-          <Route path="/buy" element={<BuyPage />} />
-          <Route path="/sell" element={<SellPage />} />
-          <Route path="/services" element={<ServicesPage />} />
+        <div className="page-content">
+          <Routes>
+            <Route path="/" element={<Index />} />
+            <Route path="/map" element={<MapPage />} />
+            <Route path="/buy" element={<BuyPage />} />
+            <Route path="/sell" element={<SellPage />} />
+            <Route path="/services" element={<ServicesPage />} />
           <Route path="/recommendations" element={<RecommendationsPage />} />
+          <Route path="/plot/:id" element={<PlotDetailsPage />} />
           <Route path="/data-intelligence" element={<DataIntelligencePage />} />
           <Route path="/DataIntelligence" element={<DataIntelligencePage />} />
           <Route path="/resources" element={<ResourcesPage />} />
           <Route path="/plot/:plotId" element={<PlotDetailsPage />} />
           <Route path="/plots/:plotId" element={<PlotDetailsPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/advertise" element={<AdvertisePage />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/advertise" element={<AdvertisePage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </div>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

@@ -347,7 +347,8 @@ const RecommendedPlotDashboard = ({ plot }: { plot: RecommendedPlotRouteData }) 
 };
 
 const PlotDetailsPage = () => {
-  const { plotId } = useParams();
+  const params = useParams<{ plotId?: string; id?: string }>();
+  const plotId = params.plotId || params.id;
   const location = useLocation();
   const navigate = useNavigate();
   const loggedIn = isAuthenticated();
@@ -569,7 +570,7 @@ const PlotDetailsPage = () => {
   const handleContact = () => {
     if (!listing) return;
     if (!loggedIn) {
-      const redirect = encodeURIComponent(`/plots/${listing._id}`);
+      const redirect = encodeURIComponent(`/plot/${listing._id}`);
       navigate(`/login?redirect=${redirect}&intent=plot-view`);
       return;
     }

@@ -174,9 +174,17 @@
     z-index: 40;
   }
 
+  .page-content {
+    padding-top: 56px;
+  }
+
   @media (min-width: 768px) {
     .sticky-under-header {
       top: calc(var(--header-height-desktop) + 14px);
+    }
+
+    .page-content {
+      padding-top: 60px;
     }
   }
 

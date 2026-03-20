@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { BrainCircuit, Filter, MapPin, RefreshCw, Sparkles } from "lucide-react";
 import Header from "@/components/Header";
@@ -7,7 +6,7 @@ import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import PlotCard, { type PlotDetailsPayload } from "@/components/PlotCard";
+import PlotCard from "@/components/PlotCard";
 import RecommendationsMap from "@/components/RecommendationsMap";
 import {
   Select,
@@ -36,7 +35,6 @@ const getPlotKey = (plot: RecommendedTNPlot, index: number) =>
   plot._id || `${plot.area}-${plot.lat}-${plot.lng}-${index}`;
 
 const RecommendationsPage = () => {
-  const navigate = useNavigate();
   const [district, setDistrict] = useState("Coimbatore");
   const [priceLakhs, setPriceLakhs] = useState("60");
   const [sqft, setSqft] = useState("1500");
@@ -55,14 +53,6 @@ const RecommendationsPage = () => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
-
-  const openPlotDetails = (payload: PlotDetailsPayload) => {
-    navigate(`/plot/${encodeURIComponent(payload.id)}`, {
-      state: {
-        plotData: payload,
-      },
-    });
-  };
 
   const scoreSummary = useMemo(() => {
     if (results.length === 0) return null;
@@ -358,15 +348,14 @@ const RecommendationsPage = () => {
                 )}
 
                 {results.length > 0 && (
-                  <div className="grid items-stretch gap-3 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4">
                     {results.map((plot, index) => (
-                      <PlotCard
+                    <PlotCard
                         key={getPlotKey(plot, index)}
                         plot={plot}
                         index={index}
                         isHighlighted={selectedPlotKey === getPlotKey(plot, index) || hoveredPlotKey === getPlotKey(plot, index)}
                         onSelect={(plotKey) => setSelectedPlotKey(plotKey)}
-                        onViewDetails={openPlotDetails}
                       />
                     ))}
                   </div>

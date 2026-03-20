@@ -802,7 +802,7 @@ const BuyPage = () => {
                           <div className="p-4 md:p-5">
                             <div className="flex items-start justify-between gap-3">
                               <div>
-                                <Link to={`/plots/${plot._id}`} className="text-xl md:text-2xl font-bold line-clamp-2 hover:text-amber-300 transition-colors">
+                                <Link to={`/plot/${plot._id}`} className="text-xl md:text-2xl font-bold line-clamp-2 hover:text-amber-300 transition-colors">
                                   {plot.title}
                                 </Link>
                                 <p className="text-muted-foreground mt-1 flex items-center gap-2 text-sm">
@@ -871,7 +871,7 @@ const BuyPage = () => {
 
                             <div className="mt-4 flex flex-wrap gap-2 justify-end">
                               <Button variant="outline" className="border-slate-200 text-foreground" asChild>
-                                <Link to={`/plots/${plot._id}`}>View Details</Link>
+                                <Link to={`/plot/${plot._id}`}>View Details</Link>
                               </Button>
                               <Button
                                 variant="outline"
