@@ -365,7 +365,13 @@ const PlotDetailsPage = () => {
   const [selectedNearbyId, setSelectedNearbyId] = useState<string | null>(null);
   const [proximityPages, setProximityPages] = useState<Record<string, number>>({});
   const mapRef = useRef<mapboxgl.Map | null>(null);
+  const popupRef = useRef<mapboxgl.Popup | null>(null);
+  const plotHoverPopupRef = useRef<mapboxgl.Popup | null>(null);
+  const listingRef = useRef<ListingDetail | null>(null);
+  const animationCleanupRef = useRef<(() => void) | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapSectionRef = useRef<HTMLDivElement>(null);
+  const [mapReady, setMapReady] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -445,6 +451,10 @@ const PlotDetailsPage = () => {
   }, [proximity]);
 
   useEffect(() => {
+    listingRef.current = listing;
+  }, [listing]);
+
+  useEffect(() => {
     if (!listing || !mapContainerRef.current) return;
 
     if (!mapRef.current) {
@@ -455,18 +465,81 @@ const PlotDetailsPage = () => {
         zoom: 14,
       });
       map.addControl(new mapboxgl.NavigationControl(), "bottom-right");
+      popupRef.current = new mapboxgl.Popup({
+        closeButton: true,
+        closeOnClick: false,
+        offset: 18,
+        maxWidth: "280px",
+      });
       map.on("load", () => {
+        setMapReady(true);
         map.addSource("plot-point", { type: "geojson", data: toPlotFeatureCollection(center) });
+        map.addLayer({
+          id: "plot-point-ring",
+          type: "circle",
+          source: "plot-point",
+          paint: {
+            "circle-color": "#22c55e",
+            "circle-radius": 18,
+            "circle-opacity": 0.16,
+            "circle-stroke-color": "#16a34a",
+            "circle-stroke-width": 2,
+            "circle-stroke-opacity": 0.4,
+          },
+        });
         map.addLayer({
           id: "plot-point-circle",
           type: "circle",
           source: "plot-point",
           paint: {
-            "circle-color": "#f59e0b",
-            "circle-radius": 10,
+            "circle-color": "#22c55e",
+            "circle-radius": 11,
             "circle-stroke-color": "#ffffff",
-            "circle-stroke-width": 2.5,
+            "circle-stroke-width": 3,
           },
+        });
+
+        map.on("mouseenter", "plot-point-circle", () => {
+          map.getCanvas().style.cursor = "pointer";
+          plotHoverPopupRef.current?.remove();
+
+          const popupContent = document.createElement("div");
+          popupContent.className = "space-y-1";
+
+          const currentListing = listingRef.current;
+          if (!currentListing) return;
+
+          const title = document.createElement("div");
+          title.className = "text-sm font-semibold text-slate-900";
+          title.textContent = currentListing.title;
+
+          const meta = document.createElement("div");
+          meta.className = "text-xs text-slate-600";
+          meta.textContent = `${currentListing.locality}, ${currentListing.district}`;
+
+          const location = document.createElement("div");
+          location.className = "text-xs text-slate-500";
+          location.textContent = currentListing.location;
+
+          popupContent.appendChild(title);
+          popupContent.appendChild(meta);
+          popupContent.appendChild(location);
+
+          plotHoverPopupRef.current = new mapboxgl.Popup({
+            closeButton: false,
+            closeOnClick: false,
+            offset: 16,
+            maxWidth: "280px",
+          })
+            .setLngLat(center)
+            .setDOMContent(popupContent)
+            .addTo(map);
+        });
+
+        map.on("mouseleave", "plot-point-circle", () => {
+          map.getCanvas().style.cursor = "";
+          plotHoverPopupRef.current?.remove();
+          plotHoverPopupRef.current = null;
         });
 
         map.addSource("nearby-points", {
@@ -521,7 +594,7 @@ const PlotDetailsPage = () => {
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !mapReady || !map.isStyleLoaded()) return;
 
     const plotSource = map.getSource("plot-point") as mapboxgl.GeoJSONSource | undefined;
     if (plotSource) {
@@ -532,34 +605,81 @@ const PlotDetailsPage = () => {
     if (nearbySource) {
       nearbySource.setData(toNearbyFeatureCollection(proximity?.places || []));
     }
-  }, [center, proximity]);
+  }, [center, proximity, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.getLayer("nearby-points-selected")) return;
+    if (!map || !mapReady || !map.getLayer("nearby-points-selected")) return;
     map.setFilter("nearby-points-selected", ["==", ["get", "id"], selectedNearbyId || ""]);
-  }, [selectedNearbyId]);
+  }, [selectedNearbyId, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || activeTab !== "map") return;
+    if (!map || !mapReady || activeTab !== "map") return;
 
     map.resize();
+    animationCleanupRef.current?.();
+    animationCleanupRef.current = null;
 
     if (selectedNearbyPlace) {
-      map.flyTo({
-        center: [selectedNearbyPlace.longitude, selectedNearbyPlace.latitude],
-        zoom: 15.5,
-        duration: 1000,
+      popupRef.current?.remove();
+      const targetCenter: [number, number] = [selectedNearbyPlace.longitude, selectedNearbyPlace.latitude];
+
+      const showPopup = () => {
+        const popup = popupRef.current;
+        if (!popup) return;
+
+        popup.remove();
+        const popupContent = document.createElement("div");
+        popupContent.className = "space-y-1";
+
+        const title = document.createElement("div");
+        title.className = "text-sm font-semibold text-slate-900";
+        title.textContent = selectedNearbyPlace.name;
+
+        const meta = document.createElement("div");
+        meta.className = "text-xs text-slate-600";
+        meta.textContent = `${selectedNearbyPlace.category.replace(/_/g, " ")} - ${selectedNearbyPlace.distanceKm} km away`;
+
+        popupContent.appendChild(title);
+        popupContent.appendChild(meta);
+
+        popup
+          .setLngLat(targetCenter)
+          .setDOMContent(popupContent)
+          .addTo(map);
+
+        map.off("moveend", showPopup);
+      };
+
+      map.easeTo({
+        center: targetCenter,
+        zoom: 16.8,
+        duration: 1800,
+        essential: true,
+        padding: 60,
+        easing: (t) => 1 - Math.pow(1 - t, 3),
       });
+
+      map.on("moveend", showPopup);
+      animationCleanupRef.current = () => {
+        map.off("moveend", showPopup);
+      };
       return;
     }
 
-    map.flyTo({ center, zoom: 14, duration: 1000 });
-  }, [activeTab, center, selectedNearbyPlace]);
+    popupRef.current?.remove();
+    map.easeTo({ center, zoom: 14, duration: 1200, essential: true, easing: (t) => 1 - Math.pow(1 - t, 3) });
+  }, [activeTab, center, selectedNearbyPlace, mapReady]);
 
   useEffect(() => {
     return () => {
+      animationCleanupRef.current?.();
+      animationCleanupRef.current = null;
+      popupRef.current?.remove();
+      popupRef.current = null;
+      plotHoverPopupRef.current?.remove();
+      plotHoverPopupRef.current = null;
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
@@ -580,6 +700,9 @@ const PlotDetailsPage = () => {
   const handlePlaceSelect = (placeId: string) => {
     setSelectedNearbyId(placeId);
     setActiveTab("map");
+    window.setTimeout(() => {
+      mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 100);
   };
 
   const handleProximityPageChange = (groupKey: string, page: number) => {
@@ -729,7 +852,11 @@ const PlotDetailsPage = () => {
                 </div>
               </div>
 
-              <div className={activeTab === "map" ? "block" : "hidden"} aria-hidden={activeTab !== "map"}>
+              <div
+                ref={mapSectionRef}
+                className={activeTab === "map" ? "block scroll-mt-28" : "hidden"}
+                aria-hidden={activeTab !== "map"}
+              >
                 <div className="space-y-4">
                   <div ref={mapContainerRef} className="h-[520px] w-full overflow-hidden rounded-[24px]" />
                   <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -747,7 +874,7 @@ const PlotDetailsPage = () => {
                           <p className="text-sm font-semibold text-slate-900">Map Focus</p>
                           <p className="mt-1 text-xs text-slate-500">
                             {selectedNearbyPlace
-                              ? `${selectedNearbyPlace.name} • ${selectedNearbyPlace.distanceKm} km away`
+                              ? `${selectedNearbyPlace.name} - ${selectedNearbyPlace.distanceKm} km away`
                               : "Select a nearby place to focus it on the map."}
                           </p>
                         </div>
