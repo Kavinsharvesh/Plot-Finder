@@ -5,7 +5,7 @@ const { protect, admin } = require('../middleware/auth');
 const { paginate } = require('../utils/pagination');
 const uploadListingFiles = require('../middleware/uploadListingFiles');
 const geocodeAddress = require('../utils/geocodeAddress');
-const { fetchNearbyPlaces } = require('../services/proximitySearch');
+const { createEmptyProximityResult, fetchNearbyPlaces } = require('../services/proximitySearch');
 
 const router = express.Router();
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
@@ -291,11 +291,17 @@ router.get('/:id/proximity', async (req, res) => {
         }
 
         const radiusKm = Math.max(1, Math.min(25, Number(req.query.radiusKm) || 5));
-        const proximity = await fetchNearbyPlaces({
-            latitude: listing.latitude,
-            longitude: listing.longitude,
-            radiusKm,
-        });
+        let proximity;
+        try {
+            proximity = await fetchNearbyPlaces({
+                latitude: listing.latitude,
+                longitude: listing.longitude,
+                radiusKm,
+            });
+        } catch (error) {
+            console.error('Listing proximity upstream error:', error);
+            proximity = createEmptyProximityResult(radiusKm, 'Nearby places are temporarily unavailable. Please try again shortly.');
+        }
 
         res.json({
             listing: {

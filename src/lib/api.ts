@@ -574,6 +574,7 @@ export interface ListingProximityResponse {
     total: number;
     groups: ProximityGroup[];
     places: ProximityPlace[];
+    warning?: string;
 }
 
 export const fetchListingProximity = async (id: string, radiusKm = 5): Promise<ListingProximityResponse> => {

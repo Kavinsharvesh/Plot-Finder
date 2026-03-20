@@ -829,6 +829,11 @@ const PlotDetailsPage = () => {
                 </div>
               ) : proximity && proximity.total > 0 ? (
                 <div className="mt-6 space-y-5">
+                  {proximity.warning && (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                      {proximity.warning}
+                    </div>
+                  )}
                   {proximity.groups.map((group) => {
                     const GroupIcon = proximityIconMap[group.key];
                     const totalPages = Math.max(1, Math.ceil(group.items.length / PROXIMITY_PAGE_SIZE));
@@ -931,8 +936,15 @@ const PlotDetailsPage = () => {
                   })}
                 </div>
               ) : (
-                <div className="mt-6 rounded-2xl border border-[#e4dccf] bg-[#faf8f3] p-4 text-sm text-slate-600">
-                  No nearby schools, hospitals, railway stations, bus stops, or malls were found within 5 km.
+                <div className="mt-6 space-y-3">
+                  {proximity?.warning && (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                      {proximity.warning}
+                    </div>
+                  )}
+                  <div className="rounded-2xl border border-[#e4dccf] bg-[#faf8f3] p-4 text-sm text-slate-600">
+                    No nearby schools, hospitals, railway stations, bus stops, or malls were found within 5 km.
+                  </div>
                 </div>
               )}
             </div>

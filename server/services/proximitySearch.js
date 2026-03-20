@@ -1,4 +1,5 @@
 const OVERPASS_API_URL = 'https://overpass-api.de/api/interpreter';
+const OVERPASS_TIMEOUT_MS = 12000;
 
 const CATEGORY_CONFIG = {
     school: {
@@ -130,6 +131,14 @@ const groupPlaces = (places) =>
         items: places.filter((place) => place.category === key),
     }));
 
+const createEmptyProximityResult = (radiusKm, warning) => ({
+    radiusKm,
+    total: 0,
+    groups: groupPlaces([]),
+    places: [],
+    warning,
+});
+
 const fetchNearbyPlaces = async ({ latitude, longitude, radiusKm = 5 }) => {
     const radiusMeters = Math.max(1, Math.round(radiusKm * 1000));
     const query = `
@@ -140,35 +149,51 @@ const fetchNearbyPlaces = async ({ latitude, longitude, radiusKm = 5 }) => {
         out center tags;
     `;
 
-    const response = await fetch(OVERPASS_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: query,
-    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), OVERPASS_TIMEOUT_MS);
 
-    if (!response.ok) {
-        throw new Error(`Overpass request failed with status ${response.status}`);
+    try {
+        const response = await fetch(OVERPASS_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: query,
+            signal: controller.signal,
+        });
+
+        if (!response.ok) {
+            throw new Error(`Overpass request failed with status ${response.status}`);
+        }
+
+        const data = await response.json();
+        const rawPlaces = Array.isArray(data?.elements) ? data.elements : [];
+        const origin = { latitude, longitude };
+        const places = dedupePlaces(
+            rawPlaces
+                .map((element) => normalizePlace(element, origin, radiusKm))
+                .filter(Boolean)
+                .sort((a, b) => a.distanceKm - b.distanceKm)
+        );
+
+        return {
+            radiusKm,
+            total: places.length,
+            groups: groupPlaces(places),
+            places,
+        };
+    } catch (error) {
+        const warning =
+            error?.name === 'AbortError'
+                ? 'Nearby places lookup timed out. Showing the plot without proximity data for now.'
+                : 'Nearby places are temporarily unavailable. Please try again shortly.';
+        console.warn('Proximity lookup fallback:', error?.message || error);
+        return createEmptyProximityResult(radiusKm, warning);
+    } finally {
+        clearTimeout(timeout);
     }
-
-    const data = await response.json();
-    const rawPlaces = Array.isArray(data?.elements) ? data.elements : [];
-    const origin = { latitude, longitude };
-    const places = dedupePlaces(
-        rawPlaces
-            .map((element) => normalizePlace(element, origin, radiusKm))
-            .filter(Boolean)
-            .sort((a, b) => a.distanceKm - b.distanceKm)
-    );
-
-    return {
-        radiusKm,
-        total: places.length,
-        groups: groupPlaces(places),
-        places,
-    };
 };
 
 module.exports = {
     CATEGORY_CONFIG,
+    createEmptyProximityResult,
     fetchNearbyPlaces,
 };
