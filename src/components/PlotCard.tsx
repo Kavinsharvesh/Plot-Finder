@@ -98,6 +98,34 @@ const PlotCard = ({ plot, index, isHighlighted, onSelect }: PlotCardProps) => {
                     {`${plot.area || "Recommended plot"} in ${plot.city || "Tamil Nadu"} - matched to your budget and location`}
                   </p>
                 </div>
+
+                {!!plot.reason_tags?.length && (
+                  <div className="flex flex-wrap gap-2">
+                    {plot.reason_tags.map((reason) => (
+                      <span
+                        key={reason}
+                        className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-amber-800"
+                      >
+                        {reason}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {plot.score_breakdown && (
+                  <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
+                    <div className="rounded-2xl bg-slate-50 p-3">
+                      Similarity
+                      <p className="mt-1 text-sm font-semibold text-slate-950">{plot.score_breakdown.similarity}%</p>
+                    </div>
+                    {plot.score_breakdown.price_fit !== null && (
+                      <div className="rounded-2xl bg-slate-50 p-3">
+                        Budget Fit
+                        <p className="mt-1 text-sm font-semibold text-slate-950">{plot.score_breakdown.price_fit}%</p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">

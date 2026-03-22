@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
 import MapPage from "./pages/MapPage";
 import BuyPage from "./pages/BuyPage";
+import BuyWishlistPage from "./pages/BuyWishlistPage";
 import SellPage from "./pages/SellPage";
 import ServicesPage from "./pages/ServicesPage";
 import ResourcesPage from "./pages/ResourcesPage";
@@ -17,6 +18,7 @@ import NotFound from "./pages/NotFound";
 import PlotDetailsPage from "./pages/PlotDetailsPage";
 import ScrollToTop from "./components/ScrollToTop";
 import DashboardPage from "./pages/DashboardPage";
+import ComparePage from "./pages/ComparePage";
 
 const queryClient = new QueryClient();
 
@@ -32,6 +34,7 @@ const App = () => (
             <Route path="/" element={<Index />} />
             <Route path="/map" element={<MapPage />} />
             <Route path="/buy" element={<BuyPage />} />
+            <Route path="/buy/wishlist" element={<BuyWishlistPage />} />
             <Route path="/sell" element={<SellPage />} />
             <Route path="/services" element={<ServicesPage />} />
           <Route path="/recommendations" element={<RecommendationsPage />} />
@@ -44,6 +47,7 @@ const App = () => (
             <Route path="/login" element={<LoginPage />} />
             <Route path="/advertise" element={<AdvertisePage />} />
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/compare" element={<ComparePage />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

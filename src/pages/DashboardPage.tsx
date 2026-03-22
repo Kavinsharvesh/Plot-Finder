@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import {
     User, Mail, Phone, Shield, MapPin, Edit3, Save, X, Loader2,
     Heart, FileText, MessageSquare, LogOut, Lock, ChevronRight, Eye,
-    Clock, CheckCircle, XCircle, AlertCircle, LayoutDashboard, ImagePlus
+    Clock, CheckCircle, XCircle, AlertCircle, LayoutDashboard, ImagePlus, Scale
 } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -14,8 +14,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
     isAuthenticated, getStoredUser, fetchProfile, updateProfile,
-    changePassword, fetchMyListings, fetchFavorites, clearAuth, uploadImages
+    changePassword, fetchMyListings, fetchFavorites, clearAuth, toggleFavorite, uploadImages
 } from "@/lib/api";
+import { getCompareIds, getCompareLimit, getCompareUpdatedEventName, toggleCompareId } from "@/lib/compare";
 import { toast } from "sonner";
 
 interface UserProfile {
@@ -63,6 +64,7 @@ const DashboardPage = () => {
     const [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
     const [isChangingPassword, setIsChangingPassword] = useState(false);
     const [activeTab, setActiveTab] = useState("overview");
+    const [compareIds, setCompareIds] = useState<string[]>([]);
 
     useEffect(() => {
         if (!isAuthenticated()) {
@@ -70,6 +72,16 @@ const DashboardPage = () => {
             return;
         }
         loadData();
+    }, []);
+
+    useEffect(() => {
+        setCompareIds(getCompareIds());
+        const syncCompare = (event: Event) => {
+            const nextIds = (event as CustomEvent<string[]>).detail;
+            setCompareIds(Array.isArray(nextIds) ? nextIds : getCompareIds());
+        };
+        window.addEventListener(getCompareUpdatedEventName(), syncCompare as EventListener);
+        return () => window.removeEventListener(getCompareUpdatedEventName(), syncCompare as EventListener);
     }, []);
 
     const loadData = async () => {
@@ -169,6 +181,26 @@ const DashboardPage = () => {
         toast.success("Logged out successfully");
     };
 
+    const handleToggleFavorite = async (listingId: string) => {
+        try {
+            await toggleFavorite(listingId);
+            setFavorites((current) => current.filter((item) => item._id !== listingId));
+            toast.success("Removed from wishlist");
+        } catch (error: any) {
+            toast.error(error.message || "Failed to update wishlist");
+        }
+    };
+
+    const handleToggleCompare = (listingId: string) => {
+        const result = toggleCompareId(listingId);
+        if (result.limitReached) {
+            toast.error(`Compare supports up to ${getCompareLimit()} listings.`);
+            return;
+        }
+        setCompareIds(result.ids);
+        toast.success(result.added ? "Added to compare" : "Removed from compare");
+    };
+
     const listingStats = {
         total: myListings.length,
         pending: myListings.filter((l) => l.status === "pending").length,
@@ -253,7 +285,7 @@ const DashboardPage = () => {
                                 { label: "My Listings", value: listingStats.total, icon: FileText, color: "text-blue-400" },
                                 { label: "Live Plots", value: listingStats.approved, icon: CheckCircle, color: "text-emerald-400" },
                                 { label: "Under Review", value: listingStats.pending, icon: Clock, color: "text-amber-400" },
-                                { label: "Favorites", value: favorites.length, icon: Heart, color: "text-rose-400" },
+                                { label: "Saved Plots", value: favorites.length, icon: Heart, color: "text-rose-400" },
                             ].map((stat, i) => (
                                 <motion.div
                                     key={i}
@@ -287,7 +319,7 @@ const DashboardPage = () => {
                             <FileText className="w-4 h-4 mr-2 hidden sm:block" /> Listings
                         </TabsTrigger>
                         <TabsTrigger value="favorites" className="rounded-lg data-[state=active]:bg-slate-900 data-[state=active]:text-white">
-                            <Heart className="w-4 h-4 mr-2 hidden sm:block" /> Favorites
+                            <Heart className="w-4 h-4 mr-2 hidden sm:block" /> Wishlist
                         </TabsTrigger>
                         <TabsTrigger value="security" className="rounded-lg data-[state=active]:bg-slate-900 data-[state=active]:text-white">
                             <Shield className="w-4 h-4 mr-2 hidden sm:block" /> Security
@@ -479,14 +511,14 @@ const DashboardPage = () => {
                     {/* Favorites Tab */}
                     <TabsContent value="favorites">
                         <div className="space-y-4">
-                            <h2 className="text-xl font-bold">Favorite Plots ({favorites.length})</h2>
+                            <h2 className="text-xl font-bold">Saved Properties ({favorites.length})</h2>
 
                             {favorites.length === 0 ? (
                                 <Card className="border-slate-200">
                                     <CardContent className="py-16 text-center">
                                         <Heart className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                                        <h3 className="text-lg font-semibold mb-2">No favorites yet</h3>
-                                        <p className="text-muted-foreground mb-4">Browse plots and save your favorites</p>
+                                        <h3 className="text-lg font-semibold mb-2">No saved plots yet</h3>
+                                        <p className="text-muted-foreground mb-4">Browse plots and add them to your wishlist</p>
                                         <Link to="/buy">
                                             <Button className="bg-amber-500 hover:bg-amber-600 text-white">
                                                 Browse Plots
@@ -496,7 +528,7 @@ const DashboardPage = () => {
                                 </Card>
                             ) : (
                                 <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                    {favorites.map((listing: any, index: number) => (
+                                    {favorites.map((listing, index: number) => (
                                         <motion.div
                                             key={listing._id}
                                             initial={{ opacity: 0, scale: 0.95 }}
@@ -533,6 +565,23 @@ const DashboardPage = () => {
                                                             View on Map
                                                         </Button>
                                                     </div>
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="mt-3 w-full"
+                                                        onClick={() => handleToggleCompare(listing._id)}
+                                                    >
+                                                        <Scale className="mr-2 h-4 w-4" />
+                                                        {compareIds.includes(listing._id) ? "Remove from Compare" : "Add to Compare"}
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="mt-3 w-full text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                                                        onClick={() => void handleToggleFavorite(listing._id)}
+                                                    >
+                                                        Remove from Wishlist
+                                                    </Button>
                                                 </CardContent>
                                             </Card>
                                         </motion.div>
@@ -619,5 +668,3 @@ const DashboardPage = () => {
 };
 
 export default DashboardPage;
-
-

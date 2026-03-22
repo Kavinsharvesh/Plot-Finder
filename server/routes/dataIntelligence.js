@@ -6,7 +6,9 @@ const router = express.Router();
 // GET /api/data-intelligence — analytics generated from live plot listings
 router.get('/', async (req, res) => {
     try {
-        const totalPlots = await Listing.countDocuments();
+        const district = String(req.query.district || '').trim();
+        const baseMatch = district ? { district } : {};
+        const totalPlots = await Listing.countDocuments(baseMatch);
 
         if (totalPlots === 0) {
             return res.json({
@@ -17,9 +19,9 @@ router.get('/', async (req, res) => {
 
         const cityExpr = { $ifNull: ['$district', '$locality'] };
 
-        const [priceStatsAgg, areaStatsAgg, topCityAgg, topCitiesAgg, highestPriceAgg, facingAgg, approvalAgg, featureAgg] = await Promise.all([
+        const [priceStatsAgg, areaStatsAgg, topCityAgg, topCitiesAgg, highestPriceAgg, facingAgg, approvalAgg, featureAgg, districtComparisonAgg] = await Promise.all([
             Listing.aggregate([
-                { $match: { priceLakhs: { $gt: 0 } } },
+                { $match: { ...baseMatch, priceLakhs: { $gt: 0 } } },
                 {
                     $group: {
                         _id: null,
@@ -30,7 +32,7 @@ router.get('/', async (req, res) => {
                 },
             ]),
             Listing.aggregate([
-                { $match: { sizeSqft: { $gt: 0 } } },
+                { $match: { ...baseMatch, sizeSqft: { $gt: 0 } } },
                 {
                     $group: {
                         _id: null,
@@ -41,6 +43,7 @@ router.get('/', async (req, res) => {
                 },
             ]),
             Listing.aggregate([
+                { $match: baseMatch },
                 { $addFields: { cityName: cityExpr } },
                 { $match: { cityName: { $ne: null } } },
                 { $group: { _id: '$cityName', count: { $sum: 1 } } },
@@ -48,6 +51,7 @@ router.get('/', async (req, res) => {
                 { $limit: 1 },
             ]),
             Listing.aggregate([
+                { $match: baseMatch },
                 { $addFields: { cityName: cityExpr } },
                 { $match: { cityName: { $ne: null } } },
                 {
@@ -61,7 +65,7 @@ router.get('/', async (req, res) => {
                 { $limit: 6 },
             ]),
             Listing.aggregate([
-                { $match: { priceLakhs: { $gt: 0 } } },
+                { $match: { ...baseMatch, priceLakhs: { $gt: 0 } } },
                 { $sort: { priceLakhs: -1 } },
                 { $limit: 1 },
                 {
@@ -81,21 +85,35 @@ router.get('/', async (req, res) => {
                 },
             ]),
             Listing.aggregate([
-                { $match: { facing: { $ne: null } } },
+                { $match: { ...baseMatch, facing: { $ne: null } } },
                 { $group: { _id: '$facing', count: { $sum: 1 } } },
                 { $sort: { count: -1 } },
             ]),
             Listing.aggregate([
-                { $match: { approvalType: { $ne: null } } },
+                { $match: { ...baseMatch, approvalType: { $ne: null } } },
                 { $group: { _id: '$approvalType', count: { $sum: 1 } } },
                 { $sort: { count: -1 } },
             ]),
             Listing.aggregate([
+                { $match: baseMatch },
                 { $unwind: '$amenities' },
                 { $match: { amenities: { $ne: null } } },
                 { $group: { _id: '$amenities', count: { $sum: 1 } } },
                 { $sort: { count: -1 } },
                 { $limit: 10 },
+            ]),
+            Listing.aggregate([
+                { $match: { district: { $ne: null }, priceLakhs: { $gt: 0 }, sizeSqft: { $gt: 0 } } },
+                {
+                    $group: {
+                        _id: '$district',
+                        count: { $sum: 1 },
+                        avgPriceLakhs: { $avg: '$priceLakhs' },
+                        avgAreaSqft: { $avg: '$sizeSqft' },
+                    },
+                },
+                { $sort: { count: -1 } },
+                { $limit: 8 },
             ]),
         ]);
 
@@ -128,6 +146,7 @@ router.get('/', async (req, res) => {
 
         res.json({
             status: 'ok',
+            activeDistrict: district || null,
             totalPlots,
             averagePrice,
             averageAreaSize,
@@ -139,6 +158,12 @@ router.get('/', async (req, res) => {
             facingDistribution: facingAgg.map(row => ({ label: row._id, count: row.count })),
             approvalDistribution: approvalAgg.map(row => ({ label: row._id, count: row.count })),
             featureInsights: featureAgg.map(row => ({ label: row._id, count: row.count })),
+            districtComparison: districtComparisonAgg.map(row => ({
+                district: row._id,
+                count: row.count,
+                avgPriceLakhs: Math.round(row.avgPriceLakhs || 0),
+                avgAreaSqft: Math.round(row.avgAreaSqft || 0),
+            })),
         });
     } catch (error) {
         console.error('Data intelligence error:', error);

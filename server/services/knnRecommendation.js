@@ -126,12 +126,32 @@ function recommendPlots(plots, query, k = 5, options = {}) {
       return sum + (part.value * part.weight) / totalWeight;
     }, 0);
 
+    const reasons = [];
+    if (priceFit !== null && priceFit >= 0.85) reasons.push("Strong budget fit");
+    else if (priceFit !== null && priceFit >= 0.65) reasons.push("Budget aligned");
+
+    if (areaFit !== null && areaFit >= 0.85) reasons.push("Area closely matched");
+    else if (areaFit !== null && areaFit >= 0.65) reasons.push("Area aligned");
+
+    if (geoFit !== null && geoFit >= 0.8) reasons.push("Very close to target area");
+    else if (geoFit !== null && geoFit >= 0.55) reasons.push("Good location fit");
+
+    if (smartScore >= 0.9) reasons.push("High confidence match");
+    else if (smartScore >= 0.75) reasons.push("Balanced match");
+
     return {
       ...plot,
       distance: Number(distance.toFixed(6)),
       similarity_score: Number(similarityScore.toFixed(6)),
       match_score: Number(smartScore.toFixed(6)),
-      geo_distance_km: geoDistanceKm === null ? null : Number(geoDistanceKm.toFixed(3))
+      geo_distance_km: geoDistanceKm === null ? null : Number(geoDistanceKm.toFixed(3)),
+      reason_tags: reasons.slice(0, 3),
+      score_breakdown: {
+        similarity: Number((similarityScore * 100).toFixed(1)),
+        price_fit: priceFit === null ? null : Number((priceFit * 100).toFixed(1)),
+        area_fit: areaFit === null ? null : Number((areaFit * 100).toFixed(1)),
+        geo_fit: geoFit === null ? null : Number((geoFit * 100).toFixed(1))
+      }
     };
   });
 

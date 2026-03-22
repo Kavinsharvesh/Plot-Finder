@@ -8,11 +8,14 @@ import {
   ChevronLeft,
   ChevronRight,
   GraduationCap,
+  Heart,
+  HeartOff,
   Hospital,
   LoaderCircle,
   MapPin,
   Phone,
   Ruler,
+  Scale,
   ShoppingBag,
   ShieldCheck,
   Tag,
@@ -23,8 +26,18 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { fetchListingById, fetchListingProximity, isAuthenticated, type ListingProximityResponse, type ProximityPlace } from "@/lib/api";
+import {
+  fetchFavorites,
+  fetchListingById,
+  fetchListingProximity,
+  isAuthenticated,
+  toggleFavorite,
+  type ListingProximityResponse,
+  type ProximityPlace,
+} from "@/lib/api";
+import { getCompareIds, getCompareLimit, getCompareUpdatedEventName, toggleCompareId } from "@/lib/compare";
 import { getNearbyPlaceFallbackImage, getNearbyPlaceImage, getPlotPlaceholder, resolveMediaUrl } from "@/lib/media";
+import { toast } from "sonner";
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || "";
 
@@ -364,6 +377,8 @@ const PlotDetailsPage = () => {
   const [proximityError, setProximityError] = useState<string | null>(null);
   const [selectedNearbyId, setSelectedNearbyId] = useState<string | null>(null);
   const [proximityPages, setProximityPages] = useState<Record<string, number>>({});
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const popupRef = useRef<mapboxgl.Popup | null>(null);
   const plotHoverPopupRef = useRef<mapboxgl.Popup | null>(null);
@@ -389,6 +404,40 @@ const PlotDetailsPage = () => {
     };
     void load();
   }, [plotId]);
+
+  useEffect(() => {
+    setCompareIds(getCompareIds());
+    const syncCompare = (event: Event) => {
+      const nextIds = (event as CustomEvent<string[]>).detail;
+      setCompareIds(Array.isArray(nextIds) ? nextIds : getCompareIds());
+    };
+    window.addEventListener(getCompareUpdatedEventName(), syncCompare as EventListener);
+    return () => window.removeEventListener(getCompareUpdatedEventName(), syncCompare as EventListener);
+  }, []);
+
+  useEffect(() => {
+    if (!loggedIn) {
+      setFavoriteIds([]);
+      return;
+    }
+
+    const loadFavorites = async () => {
+      try {
+        const favorites = await fetchFavorites();
+        setFavoriteIds(
+          Array.isArray(favorites)
+            ? favorites
+                .map((item) => item?._id)
+                .filter((item): item is string => typeof item === "string" && item.length > 0)
+            : []
+        );
+      } catch (error) {
+        console.error("Failed to load wishlist on details page", error);
+      }
+    };
+
+    void loadFavorites();
+  }, [loggedIn]);
 
   useEffect(() => {
     const loadProximity = async () => {
@@ -697,6 +746,39 @@ const PlotDetailsPage = () => {
     window.location.href = `tel:${listing.sellerPhone}`;
   };
 
+  const handleToggleFavorite = async () => {
+    if (!listing) return;
+    if (!loggedIn) {
+      const redirect = encodeURIComponent(`/plot/${listing._id}`);
+      navigate(`/login?redirect=${redirect}&intent=save-plot`);
+      return;
+    }
+
+    try {
+      const response = await toggleFavorite(listing._id);
+      const nextFavoriteIds = Array.isArray(response?.favorites)
+        ? response.favorites
+            .map((item: string | { _id?: string }) => (typeof item === "string" ? item : item?._id))
+            .filter((item): item is string => typeof item === "string" && item.length > 0)
+        : [];
+      setFavoriteIds(nextFavoriteIds);
+      toast.success(nextFavoriteIds.includes(listing._id) ? "Saved to wishlist" : "Removed from wishlist");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Could not update wishlist");
+    }
+  };
+
+  const handleToggleCompare = () => {
+    if (!listing) return;
+    const result = toggleCompareId(listing._id);
+    if (result.limitReached) {
+      toast.error(`Compare supports up to ${getCompareLimit()} listings.`);
+      return;
+    }
+    setCompareIds(result.ids);
+    toast.success(result.added ? "Added to compare" : "Removed from compare");
+  };
+
   const handlePlaceSelect = (placeId: string) => {
     setSelectedNearbyId(placeId);
     setActiveTab("map");
@@ -759,6 +841,8 @@ const PlotDetailsPage = () => {
   const heroImage =
     galleryImages[activeImageIndex] ||
     getPlotPlaceholder(listing._id || listing.title);
+  const isSaved = favoriteIds.includes(listing._id);
+  const isInCompare = compareIds.includes(listing._id);
 
   return (
     <div className="min-h-screen bg-[#f6f3ed] text-slate-900">
@@ -1131,6 +1215,14 @@ const PlotDetailsPage = () => {
               </div>
 
               <div className="mt-5 grid gap-3">
+                <Button variant="outline" className="h-12 rounded-2xl border-[#d9cfbf]" onClick={() => void handleToggleFavorite()}>
+                  {isSaved ? <HeartOff className="mr-2 h-4 w-4" /> : <Heart className="mr-2 h-4 w-4" />}
+                  {isSaved ? "Remove from Wishlist" : "Save to Wishlist"}
+                </Button>
+                <Button variant="outline" className="h-12 rounded-2xl border-[#d9cfbf]" onClick={handleToggleCompare}>
+                  <Scale className="mr-2 h-4 w-4" />
+                  {isInCompare ? "Remove from Compare" : "Add to Compare"}
+                </Button>
                 <Button variant="outline" className="h-12 rounded-2xl border-[#d9cfbf]" onClick={handleContact}>
                   View Number
                 </Button>

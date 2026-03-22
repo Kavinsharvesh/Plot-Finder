@@ -27,7 +27,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { fetchListingById, fetchListings, getStoredUser, isAuthenticated, submitContact } from "@/lib/api";
+import {
+  fetchFavorites,
+  fetchListingById,
+  fetchListings,
+  getStoredUser,
+  isAuthenticated,
+  submitContact,
+  toggleFavorite,
+} from "@/lib/api";
+import { getCompareIds, getCompareLimit, getCompareUpdatedEventName, toggleCompareId } from "@/lib/compare";
 import { getPlotPlaceholder, resolveMediaUrl } from "@/lib/media";
 import { tamilNaduDistricts } from "@/data/tnMarketplace";
 import { toast } from "sonner";
@@ -96,8 +105,15 @@ const possessionLabel: Record<PossessionStatus, string> = {
   under_development: "Under Development",
 };
 
-const SHORTLIST_KEY = "plotsfinder_shortlist";
 const PAGE_SIZE = 6;
+const parseListParam = (value: string | null) =>
+  value
+    ? value
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean)
+    : [];
+
 const BuyPage = () => {
   const navigate = useNavigate();
   const { plotId } = useParams();
@@ -114,14 +130,14 @@ const BuyPage = () => {
   const [selectedLocalities, setSelectedLocalities] = useState<string[]>([]);
   const [selectedApprovals, setSelectedApprovals] = useState<string[]>([]);
   const [selectedPossession, setSelectedPossession] = useState<string[]>([]);
-  const [minArea, setMinArea] = useState("all");
-  const [maxArea, setMaxArea] = useState("all");
+  const [minArea, setMinArea] = useState(searchParams.get("minArea") || "all");
+  const [maxArea, setMaxArea] = useState(searchParams.get("maxArea") || "all");
 
   const [allListings, setAllListings] = useState<BuyerListing[]>([]);
   const [isLoadingListings, setIsLoadingListings] = useState(false);
-  const [shortlistIds, setShortlistIds] = useState<string[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [compareIds, setCompareIds] = useState<string[]>([]);
-  const [onlyShortlisted, setOnlyShortlisted] = useState(false);
+  const [onlySaved, setOnlySaved] = useState(false);
   const [detailPlot, setDetailPlot] = useState<RoutePlotSummary | null>(routeState?.plotSummary || null);
   const [detailLoading, setDetailLoading] = useState(Boolean(plotId));
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -138,6 +154,20 @@ const BuyPage = () => {
   const [page, setPage] = useState(1);
   const loggedIn = isAuthenticated();
   const storedUser = getStoredUser();
+
+  useEffect(() => {
+    setQuery(searchParams.get("q") || "");
+    setDistrict(searchParams.get("district") || "all");
+    setPlotType(searchParams.get("type") || "all");
+    setMinPrice(searchParams.get("min") || "all");
+    setMaxPrice(searchParams.get("max") || "all");
+    setMinArea(searchParams.get("minArea") || "all");
+    setMaxArea(searchParams.get("maxArea") || "all");
+    setSortBy((searchParams.get("sort") as SortMode) || "latest");
+    setSelectedLocalities(parseListParam(searchParams.get("localities")));
+    setSelectedApprovals(parseListParam(searchParams.get("approvals")));
+    setSelectedPossession(parseListParam(searchParams.get("possession")));
+  }, [searchParams]);
 
   useEffect(() => {
     if (!plotId) {
@@ -186,27 +216,24 @@ const BuyPage = () => {
   }, [plotId, routeState]);
 
   useEffect(() => {
-    const saved = localStorage.getItem(SHORTLIST_KEY);
-    if (!saved) return;
-    try {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed)) {
-        setShortlistIds(parsed.filter((item) => typeof item === "string"));
-      }
-    } catch {
-      setShortlistIds([]);
-    }
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem(SHORTLIST_KEY, JSON.stringify(shortlistIds));
-  }, [shortlistIds]);
-
-  useEffect(() => {
     const loadListings = async () => {
       setIsLoadingListings(true);
       try {
-        const listings = await fetchListings({ status: "approved", limit: 300 });
+        const listings = await fetchListings({
+          status: "approved",
+          limit: 300,
+          q: searchParams.get("q") || undefined,
+          district: searchParams.get("district") || undefined,
+          plotType: searchParams.get("type") || undefined,
+          minPrice: searchParams.get("min") || undefined,
+          maxPrice: searchParams.get("max") || undefined,
+          minArea: searchParams.get("minArea") || undefined,
+          maxArea: searchParams.get("maxArea") || undefined,
+          approvalType: searchParams.get("approvals") || undefined,
+          locality: searchParams.get("localities") || undefined,
+          possessionStatus: searchParams.get("possession") || undefined,
+          sort: searchParams.get("sort") || undefined,
+        });
         setAllListings(Array.isArray(listings) ? listings : []);
       } catch (error) {
         console.error("Failed to load buyer listings:", error);
@@ -216,8 +243,43 @@ const BuyPage = () => {
       }
     };
 
-    loadListings();
+    void loadListings();
+  }, [searchParams]);
+
+  useEffect(() => {
+    setCompareIds(getCompareIds());
+    const syncCompare = (event: Event) => {
+      const nextIds = (event as CustomEvent<string[]>).detail;
+      setCompareIds(Array.isArray(nextIds) ? nextIds : getCompareIds());
+    };
+    window.addEventListener(getCompareUpdatedEventName(), syncCompare as EventListener);
+    return () => window.removeEventListener(getCompareUpdatedEventName(), syncCompare as EventListener);
   }, []);
+
+  useEffect(() => {
+    if (!loggedIn) {
+      setFavoriteIds([]);
+      return;
+    }
+
+    const loadFavorites = async () => {
+      try {
+        const favorites = await fetchFavorites();
+        setFavoriteIds(
+          Array.isArray(favorites)
+            ? favorites
+                .map((item) => item?._id)
+                .filter((item): item is string => typeof item === "string" && item.length > 0)
+            : []
+        );
+      } catch (error) {
+        console.error("Failed to load wishlist:", error);
+        setFavoriteIds([]);
+      }
+    };
+
+    void loadFavorites();
+  }, [loggedIn]);
 
   const localityOptions = useMemo(
     () => Array.from(new Set(allListings.map((row) => row.locality).filter(Boolean))).sort(),
@@ -231,61 +293,10 @@ const BuyPage = () => {
 
   const results = useMemo(() => {
     let rows = [...allListings];
-
-    if (query.trim()) {
-      const q = query.trim().toLowerCase();
-      rows = rows.filter((row) =>
-        [row.title, row.locality, row.district, row.location]
-          .filter(Boolean)
-          .some((value) => value.toLowerCase().includes(q))
-      );
-    }
-
-    if (district !== "all") rows = rows.filter((row) => row.district === district);
-    if (plotType !== "all") rows = rows.filter((row) => row.plotType === plotType);
-    if (minPrice !== "all") rows = rows.filter((row) => row.priceLakhs >= Number(minPrice));
-    if (maxPrice !== "all") rows = rows.filter((row) => row.priceLakhs <= Number(maxPrice));
-    if (minArea !== "all") rows = rows.filter((row) => row.sizeSqft >= Number(minArea));
-    if (maxArea !== "all") rows = rows.filter((row) => row.sizeSqft <= Number(maxArea));
-    if (selectedLocalities.length > 0) rows = rows.filter((row) => selectedLocalities.includes(row.locality));
-    if (selectedApprovals.length > 0) rows = rows.filter((row) => selectedApprovals.includes(row.approvalType));
-    if (selectedPossession.length > 0) rows = rows.filter((row) => selectedPossession.includes(row.possessionStatus));
-    if (onlyShortlisted) rows = rows.filter((row) => shortlistIds.includes(row._id));
-
-    switch (sortBy) {
-      case "price_low":
-        rows.sort((a, b) => a.priceLakhs - b.priceLakhs);
-        break;
-      case "price_high":
-        rows.sort((a, b) => b.priceLakhs - a.priceLakhs);
-        break;
-      case "size_low":
-        rows.sort((a, b) => a.sizeSqft - b.sizeSqft);
-        break;
-      case "size_high":
-        rows.sort((a, b) => b.sizeSqft - a.sizeSqft);
-        break;
-      default:
-        rows.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
-    }
+    if (onlySaved) rows = rows.filter((row) => favoriteIds.includes(row._id));
 
     return rows;
-  }, [
-    allListings,
-    query,
-    district,
-    plotType,
-    minPrice,
-    maxPrice,
-    minArea,
-    maxArea,
-    selectedLocalities,
-    selectedApprovals,
-    selectedPossession,
-    onlyShortlisted,
-    shortlistIds,
-    sortBy,
-  ]);
+  }, [allListings, onlySaved, favoriteIds]);
 
   useEffect(() => {
     setPage(1);
@@ -300,7 +311,7 @@ const BuyPage = () => {
     selectedLocalities,
     selectedApprovals,
     selectedPossession,
-    onlyShortlisted,
+    onlySaved,
     sortBy,
   ]);
 
@@ -317,6 +328,11 @@ const BuyPage = () => {
     if (plotType !== "all") next.set("type", plotType);
     if (minPrice !== "all") next.set("min", minPrice);
     if (maxPrice !== "all") next.set("max", maxPrice);
+    if (minArea !== "all") next.set("minArea", minArea);
+    if (maxArea !== "all") next.set("maxArea", maxArea);
+    if (selectedLocalities.length > 0) next.set("localities", selectedLocalities.join(","));
+    if (selectedApprovals.length > 0) next.set("approvals", selectedApprovals.join(","));
+    if (selectedPossession.length > 0) next.set("possession", selectedPossession.join(","));
     if (sortBy !== "latest") next.set("sort", sortBy);
     setSearchParams(next);
   };
@@ -336,21 +352,34 @@ const BuyPage = () => {
     setter((prev) => (prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value]));
   };
 
-  const toggleShortlist = (id: string) => {
-    setShortlistIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+  const handleToggleFavorite = async (id: string) => {
+    if (!loggedIn) {
+      navigate("/login?redirect=%2Fbuy&intent=save-plot");
+      return;
+    }
+
+    try {
+      const response = await toggleFavorite(id);
+      const nextFavoriteIds = Array.isArray(response?.favorites)
+        ? response.favorites
+            .map((item: string | { _id?: string }) => (typeof item === "string" ? item : item?._id))
+            .filter((item): item is string => typeof item === "string" && item.length > 0)
+        : [];
+      setFavoriteIds(nextFavoriteIds);
+      toast.success(nextFavoriteIds.includes(id) ? "Saved to wishlist" : "Removed from wishlist");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Could not update wishlist");
+    }
   };
 
   const toggleCompare = (id: string) => {
-    setCompareIds((prev) => {
-      if (prev.includes(id)) return prev.filter((item) => item !== id);
-      if (prev.length >= 3) {
-        toast.error("Compare supports up to 3 listings.");
-        return prev;
-      }
-      return [...prev, id];
-    });
+    const result = toggleCompareId(id);
+    if (result.limitReached) {
+      toast.error(`Compare supports up to ${getCompareLimit()} listings.`);
+      return;
+    }
+    setCompareIds(result.ids);
+    toast.success(result.added ? "Added to compare" : "Removed from compare");
   };
 
   const openContact = (listing: BuyerListing, type: "callback" | "visit") => {
@@ -392,7 +421,6 @@ const BuyPage = () => {
     }
   };
 
-  const compareRows = allListings.filter((item) => compareIds.includes(item._id));
   const firstPlotId = results[0]?._id;
 
   return (
@@ -506,11 +534,23 @@ const BuyPage = () => {
             </span>
             <span>{results.length} active plots</span>
             <button
-              onClick={() => setOnlyShortlisted((prev) => !prev)}
+              onClick={() => setOnlySaved((prev) => !prev)}
               className="rounded-full border border-white/20 px-3 py-1 hover:border-amber-300/60"
             >
-              {onlyShortlisted ? "Showing shortlists" : `Shortlisted (${shortlistIds.length})`}
+              {onlySaved ? "Showing saved plots" : `Saved (${favoriteIds.length})`}
             </button>
+            <Link
+              to="/buy/wishlist"
+              className="rounded-full border border-white/20 px-3 py-1 hover:border-amber-300/60 hover:text-white"
+            >
+              Open Wishlist
+            </Link>
+            <Link
+              to="/compare"
+              className="rounded-full border border-white/20 px-3 py-1 hover:border-amber-300/60 hover:text-white"
+            >
+              Open Compare
+            </Link>
           </div>
 
           <div className="grid gap-3 md:grid-cols-[1fr_180px_180px_180px_auto]">
@@ -571,33 +611,6 @@ const BuyPage = () => {
               Search
             </Button>
           </div>
-
-          {compareRows.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h2 className="text-sm font-semibold flex items-center gap-2 text-slate-700">
-                  <Scale className="w-4 h-4 text-amber-300" /> Compare Listings ({compareRows.length}/3)
-                </h2>
-                <Button variant="outline" className="border-slate-600 text-slate-700" onClick={() => setCompareIds([])}>
-                  Clear Compare
-                </Button>
-              </div>
-              <div className="grid gap-3 md:grid-cols-3">
-                {compareRows.map((item) => (
-                  <div key={item._id} className="rounded-lg border border-slate-200 bg-[#f4f4f4] p-3 text-sm">
-                    <p className="font-semibold line-clamp-1">{item.title}</p>
-                    <p className="text-muted-foreground mt-1">{item.locality}, {item.district}</p>
-                    <div className="mt-2 space-y-1 text-slate-700">
-                      <p>Price: Rs {item.priceLakhs} L</p>
-                      <p>Area: {item.sizeSqft} sqft</p>
-                      <p>Type: {item.plotType}</p>
-                      {item.approvalType && <p>Approval: {item.approvalType}</p>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </section>
 
@@ -624,7 +637,9 @@ const BuyPage = () => {
                   setSelectedLocalities([]);
                   setSelectedApprovals([]);
                   setSelectedPossession([]);
-                  setOnlyShortlisted(false);
+                  setOnlySaved(false);
+                  setSortBy("latest");
+                  setSearchParams(new URLSearchParams());
                 }}
                 className="text-sm text-muted-foreground flex items-center gap-1"
               >
@@ -748,9 +763,12 @@ const BuyPage = () => {
                 className="border-slate-200 text-slate-700"
                 onClick={() => {
                   if (firstPlotId) {
-                    navigate(`/map?plotId=${firstPlotId}`);
+                    const next = new URLSearchParams(searchParams);
+                    next.set("plotId", firstPlotId);
+                    navigate(`/map?${next.toString()}`);
                   } else {
-                    navigate("/map");
+                    const queryString = searchParams.toString();
+                    navigate(queryString ? `/map?${queryString}` : "/map");
                   }
                 }}
               >
@@ -769,7 +787,7 @@ const BuyPage = () => {
             {!isLoadingListings && (
               <div className="space-y-4">
                 {paginatedResults.map((plot) => {
-                  const shortlisted = shortlistIds.includes(plot._id);
+                  const isSaved = favoriteIds.includes(plot._id);
                   const inCompare = compareIds.includes(plot._id);
                   const isContactOpen = activeContactId === plot._id;
                   const coverImage = resolveMediaUrl(plot.imageUrl || plot.images?.[0] || plot.photos?.[0]);
@@ -813,14 +831,14 @@ const BuyPage = () => {
                               <div className="flex gap-2">
                                 <button
                                   className={`w-10 h-10 rounded-full border flex items-center justify-center ${
-                                    shortlisted
+                                    isSaved
                                       ? "border-rose-400 bg-rose-500/10 text-rose-300"
                                       : "border-slate-200 text-slate-700"
                                   }`}
-                                  onClick={() => toggleShortlist(plot._id)}
-                                  title={shortlisted ? "Remove shortlist" : "Add shortlist"}
+                                  onClick={() => void handleToggleFavorite(plot._id)}
+                                  title={isSaved ? "Remove from wishlist" : "Save to wishlist"}
                                 >
-                                  {shortlisted ? <HeartOff className="w-5 h-5" /> : <Heart className="w-5 h-5" />}
+                                  {isSaved ? <HeartOff className="w-5 h-5" /> : <Heart className="w-5 h-5" />}
                                 </button>
                                 <button
                                   className={`w-10 h-10 rounded-full border flex items-center justify-center ${
@@ -997,5 +1015,3 @@ const BuyPage = () => {
 };
 
 export default BuyPage;
-
-

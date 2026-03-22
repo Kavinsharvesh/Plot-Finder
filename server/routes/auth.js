@@ -31,7 +31,13 @@ router.post('/register', async (req, res) => {
         }
 
         // Create new user
-        const user = await User.create({ name, email: normalizedEmail, phone: normalizedPhone, password, role: 'user' });
+        const user = await User.create({
+            name,
+            email: normalizedEmail,
+            phone: normalizedPhone,
+            password,
+            role: 'user',
+        });
 
         res.status(201).json({
             _id: user._id,

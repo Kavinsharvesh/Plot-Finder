@@ -16,9 +16,6 @@ import {
 import {
   Bar,
   BarChart,
-  Cell,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -27,7 +24,15 @@ import {
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { fetchDataIntelligence, type DataIntelligenceResponse } from "@/lib/api";
+import { tamilNaduDistricts } from "@/data/tnMarketplace";
 
 const intelligenceSuites = [
   {
@@ -63,6 +68,7 @@ const DataIntelligencePage = () => {
   const [data, setData] = useState<DataIntelligenceResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [districtFilter, setDistrictFilter] = useState("all");
 
   useEffect(() => {
     let active = true;
@@ -71,7 +77,9 @@ const DataIntelligencePage = () => {
       setIsLoading(true);
       setError(null);
       try {
-        const response = await fetchDataIntelligence();
+        const response = await fetchDataIntelligence({
+          district: districtFilter === "all" ? undefined : districtFilter,
+        });
         if (active) {
           setData(response);
         }
@@ -91,7 +99,7 @@ const DataIntelligencePage = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [districtFilter]);
 
   const priceStatsData = useMemo(() => {
     if (!data?.priceStats) return [];
@@ -115,6 +123,7 @@ const DataIntelligencePage = () => {
   const topFacing = data?.facingDistribution?.slice(0, 4) || [];
   const topApprovals = data?.approvalDistribution?.slice(0, 4) || [];
   const topFeatures = data?.featureInsights?.slice(0, 8) || [];
+  const districtComparison = data?.districtComparison?.slice(0, 6) || [];
   const emptyState = !isLoading && (!data || data.status === "empty" || !data.totalPlots);
 
   const highlightMetrics = useMemo(
@@ -200,6 +209,32 @@ const DataIntelligencePage = () => {
 
       <section className="py-10 md:py-14">
         <div className="container-custom space-y-6">
+          <Card className="border-slate-200 bg-white shadow-sm">
+            <CardContent className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">District scope</p>
+                <p className="text-sm text-muted-foreground">
+                  Switch between Tamil Nadu-wide intelligence and a single district view.
+                </p>
+              </div>
+              <div className="w-full md:w-[280px]">
+                <Select value={districtFilter} onValueChange={setDistrictFilter}>
+                  <SelectTrigger className="border-slate-200 bg-slate-50">
+                    <SelectValue placeholder="Select district" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-72">
+                    <SelectItem value="all">All Districts</SelectItem>
+                    {tamilNaduDistricts.map((name) => (
+                      <SelectItem key={name} value={name}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
+
           {error && (
             <Card className="border border-slate-200 bg-white shadow-sm">
               <CardContent className="p-6 text-center text-sm text-muted-foreground">{error}</CardContent>
@@ -448,6 +483,32 @@ const DataIntelligencePage = () => {
               <Card className="border-slate-200 bg-white shadow-sm">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 text-xl">
+                    <Building2 className="h-5 w-5 text-sky-500" />
+                    District Comparison Board
+                  </CardTitle>
+                  <p className="text-sm text-muted-foreground">
+                    Compare listing depth, average price, and average area across top districts.
+                  </p>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-80 rounded-3xl border border-slate-100 bg-white p-4">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={districtComparison}>
+                        <XAxis dataKey="district" axisLine={false} tickLine={false} interval={0} angle={-18} textAnchor="end" height={60} />
+                        <YAxis yAxisId="left" axisLine={false} tickLine={false} />
+                        <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} />
+                        <Tooltip />
+                        <Bar yAxisId="left" dataKey="count" fill="#f59e0b" radius={[10, 10, 0, 0]} name="Listings" />
+                        <Bar yAxisId="right" dataKey="avgPriceLakhs" fill="#0ea5e9" radius={[10, 10, 0, 0]} name="Avg Price (L)" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-slate-200 bg-white shadow-sm">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-xl">
                     <BarChart3 className="h-5 w-5 text-amber-500" />
                     Data Confidence Layer
                   </CardTitle>
@@ -457,6 +518,7 @@ const DataIntelligencePage = () => {
                     { label: "Total plots", value: data?.totalPlots ?? 0 },
                     { label: "Average price", value: `${data?.averagePrice ?? 0} L` },
                     { label: "Market state", value: data?.status === "ok" ? "Healthy" : "Sparse" },
+                    { label: "District view", value: data?.activeDistrict || "Tamil Nadu" },
                   ].map((item) => (
                     <div key={item.label} className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
                       <p className="text-xs uppercase tracking-[0.18em] text-slate-500">{item.label}</p>

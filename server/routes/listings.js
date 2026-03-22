@@ -16,6 +16,20 @@ const parseMaybeNumber = (value) => {
     return Number.isFinite(num) ? num : undefined;
 };
 
+const parseCsvList = (value) => {
+    if (!value) return [];
+    if (Array.isArray(value)) {
+        return value
+            .flatMap((item) => String(item).split(','))
+            .map((item) => item.trim())
+            .filter(Boolean);
+    }
+    return String(value)
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
+};
+
 const parseAmenities = (raw) => {
     if (!raw) return [];
     if (Array.isArray(raw)) return raw.filter(Boolean);
@@ -248,7 +262,27 @@ router.post(
 // GET /api/listings - list all listings with pagination
 router.get('/', async (req, res) => {
     try {
-        const { status, district, q, page, limit } = req.query;
+        const {
+            status,
+            district,
+            q,
+            page,
+            limit,
+            plotType,
+            minPrice,
+            maxPrice,
+            minArea,
+            maxArea,
+            approvalType,
+            facing,
+            possessionStatus,
+            locality,
+            sort,
+            north,
+            south,
+            east,
+            west,
+        } = req.query;
         const filter = buildPublicListingFilter();
 
         if (status && status !== 'approved') {
@@ -260,9 +294,82 @@ router.get('/', async (req, res) => {
             filter.$or = [{ title: regex }, { locality: regex }, { district: regex }, { location: regex }];
         }
 
+        if (plotType) {
+            filter.plotType = { $in: parseCsvList(plotType) };
+        }
+
+        const parsedMinPrice = parseMaybeNumber(minPrice);
+        const parsedMaxPrice = parseMaybeNumber(maxPrice);
+        if (parsedMinPrice !== undefined || parsedMaxPrice !== undefined) {
+            filter.priceLakhs = {
+                ...filter.priceLakhs,
+                ...(parsedMinPrice !== undefined ? { $gte: parsedMinPrice } : {}),
+                ...(parsedMaxPrice !== undefined ? { $lte: parsedMaxPrice } : {}),
+            };
+        }
+
+        const parsedMinArea = parseMaybeNumber(minArea);
+        const parsedMaxArea = parseMaybeNumber(maxArea);
+        if (parsedMinArea !== undefined || parsedMaxArea !== undefined) {
+            filter.sizeSqft = {
+                ...filter.sizeSqft,
+                ...(parsedMinArea !== undefined ? { $gte: parsedMinArea } : {}),
+                ...(parsedMaxArea !== undefined ? { $lte: parsedMaxArea } : {}),
+            };
+        }
+
+        const approvalTypes = parseCsvList(approvalType);
+        if (approvalTypes.length > 0) {
+            filter.approvalType = { $in: approvalTypes.map((item) => new RegExp(`^${item}$`, 'i')) };
+        }
+
+        const facings = parseCsvList(facing);
+        if (facings.length > 0) {
+            filter.facing = { $in: facings.map((item) => new RegExp(`^${item}$`, 'i')) };
+        }
+
+        const possessionStatuses = parseCsvList(possessionStatus);
+        if (possessionStatuses.length > 0) {
+            filter.possessionStatus = { $in: possessionStatuses };
+        }
+
+        const localities = parseCsvList(locality);
+        if (localities.length > 0) {
+            filter.locality = { $in: localities.map((item) => new RegExp(`^${item}$`, 'i')) };
+        }
+
+        const parsedNorth = parseMaybeNumber(north);
+        const parsedSouth = parseMaybeNumber(south);
+        const parsedEast = parseMaybeNumber(east);
+        const parsedWest = parseMaybeNumber(west);
+        if (
+            parsedNorth !== undefined &&
+            parsedSouth !== undefined &&
+            parsedEast !== undefined &&
+            parsedWest !== undefined
+        ) {
+            filter.latitude = {
+                ...filter.latitude,
+                $gte: Math.min(parsedSouth, parsedNorth),
+                $lte: Math.max(parsedSouth, parsedNorth),
+            };
+            filter.longitude = {
+                ...filter.longitude,
+                $gte: Math.min(parsedWest, parsedEast),
+                $lte: Math.max(parsedWest, parsedEast),
+            };
+        }
+
+        let sortOption = { createdAt: -1 };
+        if (sort === 'price_low') sortOption = { priceLakhs: 1, createdAt: -1 };
+        if (sort === 'price_high') sortOption = { priceLakhs: -1, createdAt: -1 };
+        if (sort === 'size_low') sortOption = { sizeSqft: 1, createdAt: -1 };
+        if (sort === 'size_high') sortOption = { sizeSqft: -1, createdAt: -1 };
+
         const result = await paginate(Listing, filter, {
             page,
             limit,
+            sort: sortOption,
             populate: { path: 'userId', select: 'name email phone' },
         });
 

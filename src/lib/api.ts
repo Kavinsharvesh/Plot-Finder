@@ -284,6 +284,7 @@ export interface CityStat {
 export interface DataIntelligenceResponse {
     status: 'ok' | 'empty';
     message?: string;
+    activeDistrict?: string | null;
     totalPlots?: number;
     averagePrice?: number;
     averageAreaSize?: number;
@@ -303,6 +304,7 @@ export interface DataIntelligenceResponse {
     facingDistribution?: { label: string; count: number }[];
     approvalDistribution?: { label: string; count: number }[];
     featureInsights?: { label: string; count: number }[];
+    districtComparison?: { district: string; count: number; avgPriceLakhs: number; avgAreaSqft: number }[];
 }
 
 export const fetchProperties = async (params: {
@@ -342,8 +344,11 @@ export const fetchPropertyStats = async (): Promise<PropertyStats> => {
     return json;
 };
 
-export const fetchDataIntelligence = async (): Promise<DataIntelligenceResponse> => {
-    const res = await fetch(`${API_BASE}/data-intelligence`);
+export const fetchDataIntelligence = async (params: { district?: string } = {}): Promise<DataIntelligenceResponse> => {
+    const searchParams = new URLSearchParams();
+    if (params.district) searchParams.set('district', params.district);
+    const suffix = searchParams.toString() ? `?${searchParams.toString()}` : '';
+    const res = await fetch(`${API_BASE}/data-intelligence${suffix}`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch intelligence');
     return json;
@@ -421,6 +426,13 @@ export interface RecommendedTNPlot extends TNPlotApiItem {
     similarity_score: number;
     match_score?: number;
     geo_distance_km?: number | null;
+    reason_tags?: string[];
+    score_breakdown?: {
+        similarity: number;
+        price_fit: number | null;
+        area_fit: number | null;
+        geo_fit: number | null;
+    };
 }
 
 export const fetchTNPlots = async (city: string): Promise<TNPlotApiItem[]> => {
@@ -519,6 +531,20 @@ export const fetchListings = async (params: {
     status?: "pending" | "approved" | "rejected";
     district?: string;
     q?: string;
+    plotType?: string;
+    minPrice?: string | number;
+    maxPrice?: string | number;
+    minArea?: string | number;
+    maxArea?: string | number;
+    approvalType?: string;
+    facing?: string;
+    possessionStatus?: string;
+    locality?: string;
+    sort?: string;
+    north?: string | number;
+    south?: string | number;
+    east?: string | number;
+    west?: string | number;
     page?: number;
     limit?: number;
 } = {}) => {
