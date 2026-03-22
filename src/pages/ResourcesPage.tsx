@@ -1,11 +1,14 @@
+import { useState } from "react";
 import { motion } from "framer-motion";
 import {
   BookOpen,
   FileText,
   Calculator,
-  Video,
   Download,
   ExternalLink,
+  Link2,
+  Copy,
+  Play,
   TrendingUp,
   HelpCircle,
   Landmark,
@@ -18,7 +21,10 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { toast } from "sonner";
 
 const guides = [
   {
@@ -50,6 +56,139 @@ const guides = [
     highlights: ["Stamp duty", "Registration fee", "Budget buffer"],
   },
 ];
+
+type UsefulLink = {
+  label: string;
+  href: string;
+  description: string;
+};
+
+type UsefulLinkGuide = {
+  title: string;
+  subtitle: string;
+  steps: string[];
+  officialSite: string;
+  quickLinks: UsefulLink[];
+};
+
+const usefulLinkGuides: Record<string, UsefulLinkGuide> = {
+  "Complete Guide to Buying Land in Tamil Nadu": {
+    title: "Land purchase guidance",
+    subtitle: "Use the official Tamil Nadu land records portal to verify ownership before you pay any token advance.",
+    steps: [
+      "Click the button below to open Tamil Nadu Land Records portal",
+      "Use the land records options to check Patta / Chitta and related extracts",
+      "Enter District, Taluk, Village, Survey Number, and Sub Division Number",
+      "Cross-check the owner name, extent, and survey details against seller documents",
+      "Proceed only after the official record matches the property being sold",
+    ],
+    officialSite: "https://eservices.tn.gov.in/eservicesnew/index.html",
+    quickLinks: [
+      {
+        label: "View Patta",
+        href: "https://eservices.tn.gov.in/eservicesnew/land/chitta.html?lan=en",
+        description: "Open the official Patta / Chitta view page.",
+      },
+      {
+        label: "Verify Patta",
+        href: "https://eservices.tn.gov.in/eservicesnew/land/verify_chitta.html?lan=en",
+        description: "Check a web-issued Patta / Chitta copy.",
+      },
+      {
+        label: "FMB Sketch",
+        href: "https://eservices.tn.gov.in/eservicesnew/home/home.jsp",
+        description: "Open the land records portal and select FMB Sketch.",
+      },
+    ],
+  },
+  "Understanding Property Registration Process": {
+    title: "Property registration guidance",
+    subtitle: "Use the official Tamil Nadu services to review registration and land record details before visiting the office.",
+    steps: [
+      "Click the button below to open Tamil Nadu government services",
+      "Review the land record details and seller name before registration",
+      "Confirm survey number, subdivision number, and extent from the portal",
+      "Check the official registration resources before final document signing",
+      "Proceed to the official department page only after the details are verified",
+    ],
+    officialSite: "https://eservices.tn.gov.in/eservicesnew/index.html",
+    quickLinks: [
+      {
+        label: "Land Records Home",
+        href: "https://eservices.tn.gov.in/eservicesnew/home/home.jsp",
+        description: "Open the Tamil Nadu land records service menu.",
+      },
+      {
+        label: "View Patta",
+        href: "https://eservices.tn.gov.in/eservicesnew/land/chitta.html?lan=en",
+        description: "Review the property extract before registration.",
+      },
+      {
+        label: "Verify Patta",
+        href: "https://eservices.tn.gov.in/eservicesnew/land/verify_chitta.html?lan=en",
+        description: "Confirm a government-issued copy.",
+      },
+    ],
+  },
+  "How to Verify Property Documents": {
+    title: "Property verification guidance",
+    subtitle: "Use the official Tamil Nadu land records portal to confirm ownership, survey details, and extract status.",
+    steps: [
+      "Click the button below to open Tamil Nadu Land Records portal",
+      "Select 'Verify Patta / Chitta'",
+      "Enter District, Taluk, Village",
+      "Enter Survey Number",
+      "Click Submit to view ownership details",
+    ],
+    officialSite: "https://eservices.tn.gov.in/eservicesnew/index.html",
+    quickLinks: [
+      {
+        label: "View Patta",
+        href: "https://eservices.tn.gov.in/eservicesnew/land/chitta.html?lan=en",
+        description: "Open the official page to view Patta / Chitta.",
+      },
+      {
+        label: "Verify Patta",
+        href: "https://eservices.tn.gov.in/eservicesnew/land/verify_chitta.html?lan=en",
+        description: "Verify a web-issued Patta / Chitta extract.",
+      },
+      {
+        label: "FMB Sketch",
+        href: "https://eservices.tn.gov.in/eservicesnew/home/home.jsp",
+        description: "Go to the portal and choose FMB Sketch from the menu.",
+      },
+    ],
+  },
+  "Stamp Duty & Registration Charges in TN": {
+    title: "Registration cost guidance",
+    subtitle: "Use the government portal to review land record details and registration references before estimating total cost.",
+    steps: [
+      "Click the button below to open Tamil Nadu government services",
+      "Review the official land record and ownership details first",
+      "Confirm the survey details that match the property you plan to buy",
+      "Use the department pages to stay aligned with official registration steps",
+      "Continue only after the property documents are cross-checked",
+    ],
+    officialSite: "https://eservices.tn.gov.in/eservicesnew/index.html",
+    quickLinks: [
+      {
+        label: "Land Records Home",
+        href: "https://eservices.tn.gov.in/eservicesnew/home/home.jsp",
+        description: "Open the official land records service page.",
+      },
+      {
+        label: "View Patta",
+        href: "https://eservices.tn.gov.in/eservicesnew/land/chitta.html?lan=en",
+        description: "Check the property extract before cost planning.",
+      },
+      {
+        label: "Verify Patta",
+        href: "https://eservices.tn.gov.in/eservicesnew/land/verify_chitta.html?lan=en",
+        description: "Confirm the government-issued extract.",
+      },
+    ],
+  },
+};
 
 const tools = [
   {
@@ -153,7 +292,70 @@ const faqs = [
   },
 ];
 
+const resources = [
+  {
+    title: "Understanding Land / Plot Documents (Tamil)",
+    description: "Learn Patta, Chitta, EC and land registration basics.",
+    link: "https://www.youtube.com/results?search_query=land+documents+explained+tamil",
+  },
+  {
+    title: "How to Buy Land Safely (Tamil)",
+    description: "Legal checks, fraud prevention and approvals.",
+    link: "https://www.youtube.com/results?search_query=how+to+buy+land+in+tamil",
+  },
+  {
+    title: "Registration & Government Portal Usage (Tamil)",
+    description: "TNREGINET, EC download, Patta transfer guide.",
+    link: "https://www.youtube.com/results?search_query=tamil+nadu+land+registration+online+tutorial",
+  },
+  {
+    title: "Real Estate Basics for Beginners (Tamil)",
+    description: "DTCP/CMDA, pricing and property basics.",
+    link: "https://www.youtube.com/results?search_query=real+estate+basics+tamil",
+  },
+  {
+    title: "Using Property Websites (Tamil)",
+    description: "How to search and use property platforms.",
+    link: "https://www.youtube.com/results?search_query=property+search+website+tutorial+tamil",
+  },
+] as const;
+
 const ResourcesPage = () => {
+  const [usefulLinksOpen, setUsefulLinksOpen] = useState(false);
+  const [selectedGuide, setSelectedGuide] = useState<UsefulLinkGuide>(usefulLinkGuides[guides[0].title]);
+
+  const handleOpenUsefulLinks = (guideTitle: string) => {
+    setSelectedGuide(usefulLinkGuides[guideTitle] ?? usefulLinkGuides[guides[0].title]);
+    setUsefulLinksOpen(true);
+  };
+
+  const openOfficialLink = (href: string) => {
+    try {
+      const opened = window.open(href, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        toast.error("Government site may be slow. Please try again.");
+      }
+    } catch {
+      toast.error("Government site may be slow. Please try again.");
+    }
+  };
+
+  const copySteps = async () => {
+    try {
+      const content = [
+        selectedGuide.title,
+        "",
+        ...selectedGuide.steps.map((step, index) => `Step ${index + 1}: ${step}`),
+        "",
+        `Official site: ${selectedGuide.officialSite}`,
+      ].join("\n");
+      await navigator.clipboard.writeText(content);
+      toast.success("Steps copied");
+    } catch {
+      toast.error("Could not copy steps");
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#f4f4f4] text-foreground">
       <Header />
@@ -260,10 +462,19 @@ const ResourcesPage = () => {
                           </div>
                           <div className="flex w-full items-center justify-between">
                             <p className="text-muted-foreground text-sm">{guide.readTime}</p>
-                            <Button variant="outline" className="gap-2">
-                              Read Guide
-                              <ExternalLink className="w-4 h-4" />
-                            </Button>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="outline"
+                                  className="gap-2"
+                                  onClick={() => handleOpenUsefulLinks(guide.title)}
+                                >
+                                  Useful Links
+                                  <Link2 className="w-4 h-4" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>You will be redirected to official Tamil Nadu government website</TooltipContent>
+                            </Tooltip>
                           </div>
                         </div>
                       </CardContent>
@@ -431,6 +642,70 @@ const ResourcesPage = () => {
         </div>
       </section>
 
+      <Dialog open={usefulLinksOpen} onOpenChange={setUsefulLinksOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Follow these steps</DialogTitle>
+            <DialogDescription className="pt-1 text-sm leading-6">
+              {selectedGuide.subtitle}
+            </DialogDescription>
+          </DialogHeader>
+
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+            className="space-y-6"
+          >
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-sm font-semibold text-slate-900">Step-by-step guidance</p>
+              <div className="mt-3 space-y-3">
+                {selectedGuide.steps.map((step, index) => (
+                  <div key={step} className="flex gap-3 rounded-xl bg-white px-3 py-3 text-sm leading-6 text-slate-700 shadow-sm">
+                    <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 text-xs font-bold text-accent">
+                      {index + 1}
+                    </span>
+                    <p>{step}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              {selectedGuide.quickLinks.map((link) => (
+                <Button
+                  key={link.label}
+                  variant="outline"
+                  className="h-auto justify-start whitespace-normal rounded-2xl border-slate-200 p-4 text-left"
+                  onClick={() => openOfficialLink(link.href)}
+                >
+                  <div className="flex w-full items-start gap-3">
+                    <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
+                      <ExternalLink className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900">{link.label}</div>
+                      <div className="mt-1 text-xs leading-5 text-muted-foreground">{link.description}</div>
+                    </div>
+                  </div>
+                </Button>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:justify-between">
+              <Button variant="outline" className="gap-2" onClick={copySteps}>
+                <Copy className="h-4 w-4" />
+                Copy Steps
+              </Button>
+              <Button className="btn-gold gap-2" onClick={() => openOfficialLink(selectedGuide.officialSite)}>
+                Go to Official Site
+                <ExternalLink className="h-4 w-4" />
+              </Button>
+            </div>
+          </motion.div>
+        </DialogContent>
+      </Dialog>
+
       {/* Video Section */}
       <section className="py-16 bg-white">
         <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
@@ -440,30 +715,47 @@ const ResourcesPage = () => {
             viewport={{ once: true }}
             className="text-center mb-12"
           >
-            <h2 className="text-3xl font-bold mb-4">Video Tutorials</h2>
-            <p className="text-muted-foreground">Learn from our expert video guides</p>
+            <h2 className="text-3xl font-bold mb-4">Tamil Video Guides for Plot Buyers</h2>
+            <p className="text-muted-foreground">Watch and understand before taking decisions</p>
           </motion.div>
 
-          <div className="grid md:grid-cols-3 gap-6">
-            {[1, 2, 3].map((_, index) => (
+          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+            {resources.map((resource, index) => (
               <motion.div
-                key={index}
+                key={resource.title}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: index * 0.1 }}
               >
-                <Card className="overflow-hidden group cursor-pointer bg-white border-slate-200">
-                  <div className="relative h-48 bg-slate-100 flex items-center justify-center">
-                    <div className="w-16 h-16 rounded-full bg-accent flex items-center justify-center group-hover:scale-110 transition-transform">
-                      <Video className="w-8 h-8 text-primary" />
+                <a href={resource.link} target="_blank" rel="noreferrer" className="group block h-full">
+                  <Card className="overflow-hidden border-slate-200 bg-white shadow-sm transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-xl h-full">
+                    <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950">
+                      <img
+                        src={`https://via.placeholder.com/800x500/0f172a/fbbf24?text=${encodeURIComponent(resource.title)}`}
+                        alt={resource.title}
+                        className="h-full w-full object-cover opacity-85 transition-transform duration-500 group-hover:scale-105"
+                        loading="lazy"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent" />
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/15 backdrop-blur-sm ring-1 ring-white/20 transition-transform duration-300 group-hover:scale-110">
+                          <Play className="h-8 w-8 fill-current text-white" />
+                        </div>
+                      </div>
+                      <div className="absolute left-4 top-4 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm">
+                        YouTube Search
+                      </div>
                     </div>
-                  </div>
-                  <CardContent className="p-4">
-                    <h3 className="font-bold">Property Buying Process Explained</h3>
-                    <p className="text-sm text-muted-foreground">15:30</p>
-                  </CardContent>
-                </Card>
+                    <CardContent className="p-5">
+                      <h3 className="text-lg font-bold text-slate-950 group-hover:text-accent transition-colors">
+                        {resource.title}
+                      </h3>
+                      <p className="mt-2 text-sm leading-6 text-muted-foreground">{resource.description}</p>
+                      <p className="mt-4 text-sm font-semibold text-accent">Open YouTube results</p>
+                    </CardContent>
+                  </Card>
+                </a>
               </motion.div>
             ))}
           </div>
