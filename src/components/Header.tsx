@@ -5,7 +5,6 @@ import {
   BarChart3,
   BookOpen,
   Briefcase,
-  ChevronDown,
   ChevronRight,
   LayoutDashboard,
   Map,
@@ -19,13 +18,28 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { clearAuth, getStoredUser, isAdmin, loginUser } from "@/lib/api";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+
+type NavbarUser = {
+  name?: string;
+  email?: string;
+  avatar?: string;
+  profileImage?: string;
+};
 
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [userName, setUserName] = useState<string | null>(null);
+  const [user, setUser] = useState<NavbarUser | null>(null);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
@@ -39,14 +53,44 @@ const Header = () => {
 
   useEffect(() => {
     const syncUser = () => {
-      const user = getStoredUser();
-      setUserName(user?.name || null);
+      const storedUser = getStoredUser() as NavbarUser | null;
+      if (storedUser) {
+        setUser(storedUser);
+        return;
+      }
+
+      const rawUser = localStorage.getItem("user") || localStorage.getItem("plotsfinder_user");
+      if (!rawUser) {
+        setUser(null);
+        return;
+      }
+
+      try {
+        setUser(JSON.parse(rawUser));
+      } catch {
+        setUser(null);
+      }
     };
 
     syncUser();
     window.addEventListener("storage", syncUser);
-    return () => window.removeEventListener("storage", syncUser);
+    window.addEventListener("plotsfinder-auth-change", syncUser);
+    return () => {
+      window.removeEventListener("storage", syncUser);
+      window.removeEventListener("plotsfinder-auth-change", syncUser);
+    };
   }, []);
+
+  const handleLogout = () => {
+    clearAuth();
+    setUser(null);
+    setIsMenuOpen(false);
+    navigate("/");
+  };
+
+  const displayName = user?.name || "User";
+  const userImage = user?.profileImage || user?.avatar || "";
+  const userInitial = displayName.trim().charAt(0).toUpperCase() || "U";
 
   const navItems = [
     { label: "Buy", href: "/buy", icon: ShoppingCart },
@@ -59,11 +103,6 @@ const Header = () => {
   ].filter((item) => !(adminUser && (item.href === "/buy" || item.href === "/sell")));
 
   const isActive = (href: string) => location.pathname === href || location.pathname === `${href}/`;
-
-  const handleLogout = () => {
-    clearAuth();
-    setUserName(null);
-  };
 
   const handleAdminAccess = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -81,7 +120,7 @@ const Header = () => {
         return;
       }
 
-      setUserName(result?.name || "Admin");
+      setUser(result || { name: result?.name || "Admin", avatar: result?.avatar });
       setAdminModalOpen(false);
       setAdminEmail("");
       setAdminPassword("");
@@ -153,15 +192,57 @@ const Header = () => {
                 >
                   {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
                 </motion.button>
-                <Button
-                  asChild
-                  className="rounded-full bg-white/10 px-4 py-2 text-[15px] font-semibold text-white border border-white/25 backdrop-blur-sm transition-all duration-300 hover:bg-white/20 hover:border-white/40 hover:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
-                >
-                  <Link to="/login">
-                    Login
-                    <ChevronRight className="ml-1 h-4 w-4" />
-                  </Link>
-                </Button>
+                {user ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        className="flex items-center gap-3 rounded-full border border-white/25 bg-white/10 px-2 py-1.5 text-left text-white backdrop-blur-sm transition-all duration-300 hover:bg-white/20 hover:border-white/40"
+                      >
+                        <Avatar className="h-9 w-9 border border-white/10">
+                          <AvatarImage src={userImage || undefined} alt={displayName} />
+                          <AvatarFallback className="bg-white/15 text-sm font-semibold text-white">
+                            {userInitial}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="hidden max-w-[140px] truncate text-[15px] font-semibold text-white sm:block">
+                          {displayName}
+                        </span>
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-56">
+                      <DropdownMenuLabel className="flex flex-col gap-1">
+                        <span className="text-sm font-semibold">{displayName}</span>
+                        <span className="truncate text-xs font-normal text-muted-foreground">
+                          {user?.email || "Signed in"}
+                        </span>
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem asChild>
+                        <Link to="/dashboard" className="w-full">
+                          Profile
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        className="cursor-pointer text-red-600 focus:text-red-600"
+                        onClick={handleLogout}
+                      >
+                        Logout
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : (
+                  <Button
+                    asChild
+                    className="rounded-full bg-white/10 px-4 py-2 text-[15px] font-semibold text-white border border-white/25 backdrop-blur-sm transition-all duration-300 hover:bg-white/20 hover:border-white/40 hover:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
+                  >
+                    <Link to="/login">
+                      Login
+                      <ChevronRight className="ml-1 h-4 w-4" />
+                    </Link>
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -244,12 +325,12 @@ const Header = () => {
                 })}
 
                 <div className="flex flex-col gap-2 pt-4 mt-4 border-t border-white/10">
-                  {userName ? (
+                  {user ? (
                     <>
                       {!adminUser && (
                         <Link to="/dashboard" onClick={() => setIsMenuOpen(false)}>
                           <Button className="w-full bg-white/10 text-white border border-white/20 hover:bg-white/20 font-medium">
-                            <LayoutDashboard className="w-4 h-4 mr-2" /> My Dashboard
+                            <LayoutDashboard className="w-4 h-4 mr-2" /> Profile
                           </Button>
                         </Link>
                       )}

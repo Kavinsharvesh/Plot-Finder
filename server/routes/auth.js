@@ -45,6 +45,8 @@ router.post('/register', async (req, res) => {
             email: user.email,
             phone: user.phone,
             role: user.role,
+            avatar: user.profileImage || user.avatar || '',
+            profileImage: user.profileImage || user.avatar || '',
             token: generateToken(user._id),
         });
     } catch (error) {
@@ -93,7 +95,8 @@ router.post('/login', async (req, res) => {
             email: user.email,
             phone: user.phone,
             role: user.role,
-            avatar: user.avatar,
+            avatar: user.profileImage || user.avatar || '',
+            profileImage: user.profileImage || user.avatar || '',
             token: generateToken(user._id),
         });
     } catch (error) {
@@ -116,7 +119,7 @@ router.get('/me', protect, async (req, res) => {
 // PUT /api/auth/me - Update user profile
 router.put('/me', protect, async (req, res) => {
     try {
-        const { name, email, phone, avatar } = req.body;
+        const { name, email, phone, avatar, profileImage } = req.body;
         const user = await User.findById(req.user._id);
 
         if (!user) {
@@ -134,7 +137,11 @@ router.put('/me', protect, async (req, res) => {
 
         if (name) user.name = name;
         if (phone !== undefined) user.phone = phone;
-        if (avatar !== undefined) user.avatar = avatar;
+        const nextProfileImage = profileImage ?? avatar;
+        if (nextProfileImage !== undefined) {
+            user.profileImage = nextProfileImage;
+            user.avatar = nextProfileImage;
+        }
 
         await user.save();
 
@@ -144,7 +151,8 @@ router.put('/me', protect, async (req, res) => {
             email: user.email,
             phone: user.phone,
             role: user.role,
-            avatar: user.avatar,
+            avatar: user.profileImage || user.avatar || '',
+            profileImage: user.profileImage || user.avatar || '',
         });
     } catch (error) {
         console.error('Update profile error:', error);

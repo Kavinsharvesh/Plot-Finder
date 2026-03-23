@@ -17,6 +17,7 @@ dotenv.config();
 
 // Import routes
 const authRoutes = require('./routes/auth');
+const userRoutes = require('./routes/user');
 const plotRoutes = require('./routes/plots');
 const listingRoutes = require('./routes/listings');
 const adminRoutes = require('./routes/admin');
@@ -62,6 +63,7 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // API routes
 app.use('/api/auth', authRoutes);
+app.use('/api/user', userRoutes);
 app.use('/api/plots', plotRoutes);
 app.use('/api/listings', listingRoutes);
 app.use('/api/admin', adminRoutes);

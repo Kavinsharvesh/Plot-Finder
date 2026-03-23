@@ -5,14 +5,30 @@ const API_BASE = '/api';
 const AUTH_TOKEN_KEY = 'plotsfinder_token';
 const AUTH_USER_KEY = 'plotsfinder_user';
 
+export interface StoredUser {
+    _id: string;
+    name: string;
+    email: string;
+    phone?: string;
+    role?: string;
+    avatar?: string;
+    profileImage?: string;
+}
+
 // ─── Auth Helpers ────────────────────────────────────────
 
 export const getStoredToken = (): string | null => {
-    return sessionStorage.getItem(AUTH_TOKEN_KEY);
+    return localStorage.getItem(AUTH_TOKEN_KEY)
+        || localStorage.getItem("token")
+        || sessionStorage.getItem(AUTH_TOKEN_KEY)
+        || sessionStorage.getItem("token");
 };
 
-export const getStoredUser = () => {
-    const user = sessionStorage.getItem(AUTH_USER_KEY);
+export const getStoredUser = (): StoredUser | null => {
+    const user = localStorage.getItem(AUTH_USER_KEY)
+        || localStorage.getItem("user")
+        || sessionStorage.getItem(AUTH_USER_KEY)
+        || sessionStorage.getItem("user");
     if (!user) return null;
     try {
         return JSON.parse(user);
@@ -21,30 +37,49 @@ export const getStoredUser = () => {
     }
 };
 
-export const storeAuth = (data: { token: string; _id: string; name: string; email: string; phone?: string; role?: string; avatar?: string }) => {
-    sessionStorage.setItem(AUTH_TOKEN_KEY, data.token);
-    sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify({
+export const storeAuth = (data: { token: string } & StoredUser) => {
+    const profileImage = data.profileImage || data.avatar || '';
+    const userPayload = JSON.stringify({
         _id: data._id,
         name: data.name,
         email: data.email,
         phone: data.phone,
         role: data.role || 'user',
-        avatar: data.avatar || '',
-    }));
-    // Remove legacy shared storage keys so auth stays isolated per tab.
-    localStorage.removeItem(AUTH_TOKEN_KEY);
-    localStorage.removeItem(AUTH_USER_KEY);
+        avatar: profileImage,
+        profileImage,
+    });
+    localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+    localStorage.setItem("token", data.token);
+    localStorage.setItem(AUTH_USER_KEY, userPayload);
+    localStorage.setItem("user", userPayload);
+    window.dispatchEvent(new Event("plotsfinder-auth-change"));
 };
 
 export const clearAuth = () => {
     sessionStorage.removeItem(AUTH_TOKEN_KEY);
+    sessionStorage.removeItem("token");
     sessionStorage.removeItem(AUTH_USER_KEY);
+    sessionStorage.removeItem("user");
     localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem("token");
     localStorage.removeItem(AUTH_USER_KEY);
+    localStorage.removeItem("user");
+    window.dispatchEvent(new Event("plotsfinder-auth-change"));
 };
 
 export const isAuthenticated = (): boolean => Boolean(getStoredToken());
 export const isAdmin = (): boolean => getStoredUser()?.role === 'admin';
+export const syncStoredProfileImage = (profileImage: string) => {
+    const current = getStoredUser();
+    const token = getStoredToken();
+    if (!current || !token) return;
+    storeAuth({
+        ...current,
+        token,
+        avatar: profileImage,
+        profileImage,
+    });
+};
 
 const authHeaders = (json = true): HeadersInit => {
     const token = getStoredToken();
@@ -139,14 +174,14 @@ export const checkSellerEligibility = async (params: { email: string; phone: str
 };
 
 export const fetchProfile = async () => {
-    const res = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
+    const res = await fetch(`${API_BASE}/user/me`, { headers: authHeaders() });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch profile');
-    return json;
+    return json.user || json;
 };
 
-export const updateProfile = async (data: { name?: string; email?: string; phone?: string; avatar?: string }) => {
-    const res = await fetch(`${API_BASE}/auth/me`, {
+export const updateProfile = async (data: { name?: string; email?: string; phone?: string; avatar?: string; profileImage?: string }) => {
+    const res = await fetch(`${API_BASE}/user/me`, {
         method: 'PUT',
         headers: authHeaders(),
         body: JSON.stringify(data),
@@ -155,10 +190,36 @@ export const updateProfile = async (data: { name?: string; email?: string; phone
     if (!res.ok) throw new Error(json.message || 'Failed to update profile');
     // Update stored user
     const current = getStoredUser();
+    const updatedProfile = json.user || json;
     if (current) {
-        storeAuth({ ...current, ...json, token: getStoredToken()! });
+        const nextAvatar = updatedProfile.profileImage ?? updatedProfile.avatar ?? current.avatar ?? '';
+        const nextProfileImage = updatedProfile.profileImage ?? updatedProfile.avatar ?? current.profileImage ?? '';
+        storeAuth({
+            ...current,
+            ...updatedProfile,
+            token: getStoredToken()!,
+            avatar: nextAvatar,
+            profileImage: nextProfileImage,
+        });
     }
-    return json;
+    return updatedProfile;
+};
+
+export const uploadProfileImage = async (file: File) => {
+    const formData = new FormData();
+    formData.append('profile', file);
+
+    const res = await fetch(`${API_BASE}/user/upload-profile`, {
+        method: 'POST',
+        headers: authHeaders(false),
+        body: formData,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to upload profile image');
+    if (json.imageUrl) {
+        syncStoredProfileImage(json.imageUrl);
+    }
+    return json as { success: boolean; imageUrl: string };
 };
 
 export const changePassword = async (data: { currentPassword: string; newPassword: string }) => {
@@ -550,7 +611,7 @@ export const fetchListings = async (params: {
 } = {}) => {
     const searchParams = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined && value !== "") searchParams.set(key, String(value));
+        if (value !== undefined && value !== null) searchParams.set(key, String(value));
     });
 
     const suffix = searchParams.toString() ? `?${searchParams.toString()}` : "";
@@ -622,7 +683,7 @@ export const fetchMyListings = async () => {
 export const fetchAdminPendingListings = async (params: { page?: number; limit?: number } = {}) => {
     const searchParams = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined && value !== "") searchParams.set(key, String(value));
+        if (value !== undefined && value !== null) searchParams.set(key, String(value));
     });
 
     const suffix = searchParams.toString() ? `?${searchParams.toString()}` : "";
