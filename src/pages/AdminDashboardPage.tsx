@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, CheckCircle, ChevronLeft, ChevronRight, Clock, Eye, FileText, Loader2, Mail, MapPin, MessageSquare, Phone, RefreshCw, Search, Shield, UserCheck, UserX, Users, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle, ChevronLeft, ChevronRight, Clock, Eye, FileText, Loader2, LogOut, Mail, MapPin, MessageSquare, Phone, RefreshCw, Search, Shield, UserCheck, UserX, Users, XCircle } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AdminStats, fetchAdminContacts, fetchAdminListings, fetchAdminStats, fetchAdminUsers, isAdmin, isAuthenticated, updateAdminListingStatus, updateAdminUser } from "@/lib/api";
+import { AdminStats, clearAuth, fetchAdminContacts, fetchAdminListings, fetchAdminStats, fetchAdminUsers, isAdmin, isAuthenticated, updateAdminListingStatus, updateAdminUser } from "@/lib/api";
 import { toast } from "sonner";
 
 type AdminUser = { _id: string; name: string; email: string; phone?: string; role: "user" | "seller" | "admin"; isActive?: boolean; removalReason?: string; createdAt: string };
@@ -163,6 +163,12 @@ const AdminDashboardPage = () => {
   const sellerUsers = users.filter((user) => user.role === "seller");
   const adminUsers = users.filter((user) => user.role === "admin");
 
+  const handleLogout = () => {
+    clearAuth();
+    toast.success("Logged out successfully");
+    navigate("/");
+  };
+
   if (isLoading) {
     return <div className="min-h-screen bg-[#f4f4f4]"><Header /><div className="pt-20 md:pt-24 flex min-h-[60vh] items-center justify-center"><Loader2 className="h-10 w-10 animate-spin text-amber-500" /></div></div>;
   }
@@ -170,7 +176,7 @@ const AdminDashboardPage = () => {
   return (
     <div className="min-h-screen bg-[#f4f4f4]">
       <Header />
-      <section className="pt-20"><div className="border-b-4 border-amber-400 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 py-8"><div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 flex items-center justify-between gap-4"><div className="flex items-center gap-4"><Link to="/dashboard" className="text-white/60 hover:text-white"><ArrowLeft className="h-5 w-5" /></Link><div><h1 className="flex items-center gap-3 text-2xl font-bold text-white md:text-3xl"><Shield className="h-7 w-7 text-amber-400" /> Admin Dashboard</h1><p className="mt-1 text-sm text-white/60">Buyers, sellers, listings, and moderation</p></div></div><Button variant="outline" className="border-white/20 text-white hover:bg-white/10" onClick={() => void loadStats()}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button></div></div></section>
+      <section className="pt-20"><div className="border-b-4 border-amber-400 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 py-8"><div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 flex items-center justify-between gap-4"><div className="flex items-center gap-4"><Link to="/dashboard" className="text-white/60 hover:text-white"><ArrowLeft className="h-5 w-5" /></Link><div><h1 className="flex items-center gap-3 text-2xl font-bold text-white md:text-3xl"><Shield className="h-7 w-7 text-amber-400" /> Admin Dashboard</h1><p className="mt-1 text-sm text-white/60">Buyers, sellers, listings, and moderation</p></div></div><div className="flex items-center gap-2"><Button variant="outline" className="border-white/20 text-white hover:bg-white/10" onClick={() => void loadStats()}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button><Button variant="outline" className="border-red-300 text-white hover:bg-white/10" onClick={handleLogout}><LogOut className="mr-2 h-4 w-4" />Logout</Button></div></div></div></section>
 
       <section className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 -mt-6 mb-6 relative z-10">
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">

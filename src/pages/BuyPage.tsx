@@ -29,12 +29,14 @@ import {
 } from "@/components/ui/select";
 import {
   fetchFavorites,
+  fetchLegacyPlots,
   fetchListingById,
   fetchListings,
   getStoredUser,
   isAuthenticated,
   submitContact,
   toggleFavorite,
+  type LegacyPlotLocation,
 } from "@/lib/api";
 import { getCompareIds, getCompareLimit, getCompareUpdatedEventName, toggleCompareId } from "@/lib/compare";
 import { getPlotPlaceholder, resolveMediaUrl } from "@/lib/media";
@@ -76,6 +78,7 @@ interface BuyerListing {
   status: ListingStatus;
   description?: string;
   createdAt: string;
+  source?: "listing" | "legacy";
 }
 
 interface ContactDraft {
@@ -113,6 +116,14 @@ const parseListParam = (value: string | null) =>
         .map((item) => item.trim())
         .filter(Boolean)
     : [];
+
+const normalizeText = (value: string | null | undefined) => String(value || "").trim().toLowerCase();
+
+const parseNumericFilter = (value: string) => {
+  if (!value || value === "all") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
 
 const BuyPage = () => {
   const navigate = useNavigate();
@@ -219,22 +230,67 @@ const BuyPage = () => {
     const loadListings = async () => {
       setIsLoadingListings(true);
       try {
-        const listings = await fetchListings({
-          status: "approved",
-          limit: 300,
-          q: searchParams.get("q") || undefined,
-          district: searchParams.get("district") || undefined,
-          plotType: searchParams.get("type") || undefined,
-          minPrice: searchParams.get("min") || undefined,
-          maxPrice: searchParams.get("max") || undefined,
-          minArea: searchParams.get("minArea") || undefined,
-          maxArea: searchParams.get("maxArea") || undefined,
-          approvalType: searchParams.get("approvals") || undefined,
-          locality: searchParams.get("localities") || undefined,
-          possessionStatus: searchParams.get("possession") || undefined,
-          sort: searchParams.get("sort") || undefined,
-        });
-        setAllListings(Array.isArray(listings) ? listings : []);
+        const [listings, legacyPlots] = await Promise.all([
+          fetchListings({
+            status: "approved",
+            limit: 300,
+            q: searchParams.get("q") || undefined,
+            district: searchParams.get("district") || undefined,
+            plotType: searchParams.get("type") || undefined,
+            minPrice: searchParams.get("min") || undefined,
+            maxPrice: searchParams.get("max") || undefined,
+            minArea: searchParams.get("minArea") || undefined,
+            maxArea: searchParams.get("maxArea") || undefined,
+            approvalType: searchParams.get("approvals") || undefined,
+            locality: searchParams.get("localities") || undefined,
+            possessionStatus: searchParams.get("possession") || undefined,
+            sort: searchParams.get("sort") || undefined,
+          }),
+          fetchLegacyPlots({ limit: 300 }),
+        ]);
+
+        const normalizedListings = Array.isArray(listings)
+          ? listings.map((item) => ({ ...item, source: "listing" as const }))
+          : [];
+
+        const normalizedLegacy = Array.isArray(legacyPlots)
+          ? legacyPlots
+              .map((plot: LegacyPlotLocation) => {
+                const availablePlot = plot.plots?.find((item) => item.status === "available") || plot.plots?.[0];
+                if (!availablePlot) return null;
+
+                const parsedPrice = Number(String(availablePlot.price || "").replace(/[^\d.]/g, ""));
+                return {
+                  _id: plot._id,
+                  title: plot.name,
+                  district: plot.district,
+                  locality: plot.village || plot.taluk || plot.region,
+                  location: [plot.village, plot.taluk, plot.district].filter(Boolean).join(", "),
+                  latitude: Array.isArray(plot.coords) ? plot.coords[1] : undefined,
+                  longitude: Array.isArray(plot.coords) ? plot.coords[0] : undefined,
+                  plotType: "residential" as const,
+                  sizeSqft: availablePlot.sqft,
+                  priceLakhs: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : Math.round(availablePlot.cent * 12),
+                  facing: "Not specified",
+                  approvalType: plot.region?.toUpperCase?.() || "Legacy Layout",
+                  possessionStatus: "ready_to_register" as const,
+                  amenities: [
+                    `Available plots: ${plot.plots.filter((item) => item.status === "available").length}`,
+                    plot.roadWidth ? `Road width: ${plot.roadWidth}` : "",
+                  ].filter(Boolean),
+                  sellerPhone: "",
+                  status: "approved" as const,
+                  description: `Legacy Atlas layout with ${plot.plots.length} segmented plots.`,
+                  createdAt: plot.createdAt || new Date().toISOString(),
+                  source: "legacy" as const,
+                };
+              })
+              .filter(Boolean) as BuyerListing[]
+          : [];
+
+        const mergedById = new Map<string, BuyerListing>();
+        [...normalizedListings, ...normalizedLegacy].forEach((item) => mergedById.set(item._id, item));
+        setAllListings(Array.from(mergedById.values()));
       } catch (error) {
         console.error("Failed to load buyer listings:", error);
         setAllListings([]);
@@ -293,10 +349,87 @@ const BuyPage = () => {
 
   const results = useMemo(() => {
     let rows = [...allListings];
-    if (onlySaved) rows = rows.filter((row) => favoriteIds.includes(row._id));
+    const normalizedQuery = normalizeText(query);
+    const normalizedDistrict = normalizeText(district);
+    const normalizedPlotType = normalizeText(plotType);
+    const minPriceValue = parseNumericFilter(minPrice);
+    const maxPriceValue = parseNumericFilter(maxPrice);
+    const minAreaValue = parseNumericFilter(minArea);
+    const maxAreaValue = parseNumericFilter(maxArea);
+    const localitySet = new Set(selectedLocalities.map((item) => normalizeText(item)));
+    const approvalSet = new Set(selectedApprovals.map((item) => normalizeText(item)));
+    const possessionSet = new Set(selectedPossession.map((item) => normalizeText(item)));
+
+    if (onlySaved) {
+      rows = rows.filter((row) => favoriteIds.includes(row._id));
+    }
+
+    rows = rows.filter((row) => {
+      const rowDistrict = normalizeText(row.district);
+      const rowPlotType = normalizeText(row.plotType);
+      const rowLocality = normalizeText(row.locality);
+      const rowApproval = normalizeText(row.approvalType);
+      const rowPossession = normalizeText(row.possessionStatus);
+      const rowPrice = Number(row.priceLakhs) || 0;
+      const rowArea = Number(row.sizeSqft) || 0;
+      const searchableText = [
+        row.title,
+        row.locality,
+        row.district,
+        row.location,
+        row.description,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      if (normalizedQuery && !searchableText.includes(normalizedQuery)) return false;
+      if (normalizedDistrict && normalizedDistrict !== "all" && rowDistrict !== normalizedDistrict) return false;
+      if (normalizedPlotType && normalizedPlotType !== "all" && rowPlotType !== normalizedPlotType) return false;
+      if (minPriceValue !== null && rowPrice < minPriceValue) return false;
+      if (maxPriceValue !== null && rowPrice > maxPriceValue) return false;
+      if (minAreaValue !== null && rowArea < minAreaValue) return false;
+      if (maxAreaValue !== null && rowArea > maxAreaValue) return false;
+      if (localitySet.size > 0 && !localitySet.has(rowLocality)) return false;
+      if (approvalSet.size > 0 && !approvalSet.has(rowApproval)) return false;
+      if (possessionSet.size > 0 && !possessionSet.has(rowPossession)) return false;
+
+      return true;
+    });
+
+    rows.sort((a, b) => {
+      switch (sortBy) {
+        case "price_low":
+          return (a.priceLakhs || 0) - (b.priceLakhs || 0);
+        case "price_high":
+          return (b.priceLakhs || 0) - (a.priceLakhs || 0);
+        case "size_low":
+          return (a.sizeSqft || 0) - (b.sizeSqft || 0);
+        case "size_high":
+          return (b.sizeSqft || 0) - (a.sizeSqft || 0);
+        case "latest":
+        default:
+          return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+      }
+    });
 
     return rows;
-  }, [allListings, onlySaved, favoriteIds]);
+  }, [
+    allListings,
+    onlySaved,
+    favoriteIds,
+    query,
+    district,
+    plotType,
+    minPrice,
+    maxPrice,
+    minArea,
+    maxArea,
+    selectedLocalities,
+    selectedApprovals,
+    selectedPossession,
+    sortBy,
+  ]);
 
   useEffect(() => {
     setPage(1);
@@ -338,6 +471,10 @@ const BuyPage = () => {
   };
 
   const gateForContact = (phone: string) => {
+    if (!phone) {
+      toast.error("Seller contact is not available for this legacy plot.");
+      return;
+    }
     if (!loggedIn) {
       navigate("/login?redirect=%2Fbuy&intent=plot-contact");
       return;

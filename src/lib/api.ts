@@ -15,6 +15,17 @@ export interface StoredUser {
     profileImage?: string;
 }
 
+const parseJsonResponse = async (res: Response) => {
+    const text = await res.text();
+    if (!text) return null;
+
+    try {
+        return JSON.parse(text);
+    } catch {
+        return null;
+    }
+};
+
 // ─── Auth Helpers ────────────────────────────────────────
 
 export const getStoredToken = (): string | null => {
@@ -108,10 +119,57 @@ export const registerUser = async (data: {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Registration failed');
+    const json = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(json?.message || `Registration failed (${res.status})`);
+    if (!json) throw new Error('Registration API returned an empty response');
     storeAuth(json);
     return json;
+};
+
+export const checkSignupAvailability = async (data: { email: string; phone: string }) => {
+    const res = await fetch(`${API_BASE}/auth/signup/check-availability`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const json = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(json?.message || `Failed to check signup availability (${res.status})`);
+    if (!json) throw new Error('Signup availability API returned an empty response');
+    return json as {
+        available: boolean;
+        emailAvailable: boolean;
+        phoneAvailable: boolean;
+        message: string;
+    };
+};
+
+export const sendSignupOtp = async (data: { email: string; phone: string }) => {
+    const res = await fetch(`${API_BASE}/auth/signup/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const json = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(json?.message || `Failed to send OTP (${res.status})`);
+    if (!json) throw new Error('Send OTP API returned an empty response');
+    return json as {
+        message: string;
+        expiresInMinutes: number;
+        delivery: 'sms' | 'simulated';
+        debugOtp?: string;
+    };
+};
+
+export const verifySignupOtp = async (data: { email: string; phone: string; otp: string }) => {
+    const res = await fetch(`${API_BASE}/auth/signup/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const json = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(json?.message || `Failed to verify OTP (${res.status})`);
+    if (!json) throw new Error('Verify OTP API returned an empty response');
+    return json as { verified: boolean; message: string };
 };
 
 export const loginUser = async (data: { email: string; password: string; sellerIntent?: boolean }) => {
@@ -120,8 +178,9 @@ export const loginUser = async (data: { email: string; password: string; sellerI
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Login failed');
+    const json = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(json?.message || `Login failed (${res.status})`);
+    if (!json) throw new Error('Login API returned an empty response');
     storeAuth(json);
     return json;
 };
@@ -168,9 +227,29 @@ export const checkSellerEligibility = async (params: { email: string; phone: str
         phone: params.phone,
     });
     const res = await fetch(`${API_BASE}/seller-applications/check?${query.toString()}`);
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Failed to check seller eligibility');
+    const json = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(json?.message || `Failed to check seller eligibility (${res.status})`);
+    if (!json) throw new Error('Seller eligibility API returned an empty response');
     return json as { eligible: boolean; status: "pending" | "approved" | "rejected" | "not_found"; reviewNote?: string; applicationId?: string };
+};
+
+export const checkEmailExists = async (email: string) => {
+    const searchParams = new URLSearchParams({ email });
+    const res = await fetch(`${API_BASE}/auth/check-email-exists?${searchParams.toString()}`);
+    const json = await parseJsonResponse(res);
+    if (!res.ok) {
+        const rawMessage = json?.message || `Failed to check email (${res.status})`;
+        if (typeof rawMessage === 'string' && rawMessage.includes('Route /api/auth/check-email-exists')) {
+            throw new Error('Email check service is unavailable. Restart the backend server and try again.');
+        }
+        throw new Error(rawMessage);
+    }
+    if (!json) throw new Error('Email check API returned an empty response');
+    return json as {
+        exists: boolean;
+        message: string;
+        user: { name?: string; email?: string; role?: string } | null;
+    };
 };
 
 export const fetchProfile = async () => {
@@ -453,6 +532,64 @@ export const fetchPlots = async (region?: string) => {
     const res = await fetch(`${API_BASE}/plots${params}`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch plots');
+    return json;
+};
+
+export interface LegacyPlotDetail {
+    plotNo: number;
+    sqft: number;
+    cent: number;
+    status: 'available' | 'sold' | 'reserved';
+    price?: string;
+}
+
+export interface LegacyPlotLocation {
+    _id: string;
+    locationId: string;
+    name: string;
+    coords: [number, number];
+    district: string;
+    taluk?: string;
+    village?: string;
+    rsfNo?: string;
+    region: string;
+    totalArea?: {
+        sqft?: number;
+        cent?: number;
+    };
+    roadWidth?: string;
+    commonPurpose?: {
+        sqft?: number;
+        cent?: number;
+    };
+    plots: LegacyPlotDetail[];
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+export const fetchLegacyPlots = async (params: {
+    region?: string;
+    district?: string;
+    page?: number;
+    limit?: number;
+} = {}): Promise<LegacyPlotLocation[]> => {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') searchParams.set(key, String(value));
+    });
+
+    const suffix = searchParams.toString() ? `?${searchParams.toString()}` : '';
+    const res = await fetch(`${API_BASE}/plots${suffix}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch legacy plots');
+    if (Array.isArray(json?.data)) return json.data;
+    return Array.isArray(json) ? json : [];
+};
+
+export const fetchLegacyPlotById = async (id: string): Promise<LegacyPlotLocation> => {
+    const res = await fetch(`${API_BASE}/plots/${id}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch legacy plot');
     return json;
 };
 
@@ -750,6 +887,15 @@ export interface SellerApplicationAdminItem {
     status: "pending" | "approved" | "rejected";
     reviewNote?: string;
     createdAt: string;
+    existingUserConflict?: {
+        exists: boolean;
+        sameEmail: boolean;
+        samePhone: boolean;
+        role?: "user" | "seller" | "admin";
+        name?: string;
+        email?: string;
+        phone?: string;
+    };
 }
 
 export const fetchAdminStats = async (): Promise<AdminStats> => {

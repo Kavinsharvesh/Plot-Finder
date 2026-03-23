@@ -19,6 +19,9 @@ import PlotDetailsPage from "./pages/PlotDetailsPage";
 import ScrollToTop from "./components/ScrollToTop";
 import DashboardPage from "./pages/DashboardPage";
 import ComparePage from "./pages/ComparePage";
+import AdminDashboardPage from "./pages/AdminDashboardPage";
+import AdminReviewPage from "./pages/AdminReviewPage";
+import AdminSellerApplicationsPage from "./pages/AdminSellerApplicationsPage";
 
 const queryClient = new QueryClient();
 
@@ -48,6 +51,9 @@ const App = () => (
             <Route path="/advertise" element={<AdvertisePage />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/compare" element={<ComparePage />} />
+            <Route path="/admin" element={<AdminDashboardPage />} />
+            <Route path="/admin/review" element={<AdminReviewPage />} />
+            <Route path="/admin/sellers" element={<AdminSellerApplicationsPage />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

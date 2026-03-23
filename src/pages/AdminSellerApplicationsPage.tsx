@@ -52,11 +52,16 @@ const AdminSellerApplicationsPage = () => {
   }, [items, highlightedId]);
 
   const updateStatus = async (id: string, nextStatus: "approved" | "rejected") => {
+    if (nextStatus === "rejected" && !String(reviewNotes[id] || "").trim()) {
+      toast.error("Enter a rejection reason before rejecting this seller request.");
+      return;
+    }
+
     setActionId(id);
     try {
       await updateAdminSellerApplicationStatus(id, {
         status: nextStatus,
-        reviewNote: reviewNotes[id] || "",
+        reviewNote: String(reviewNotes[id] || "").trim(),
       });
       toast.success(`Seller request ${nextStatus}`);
       await load();
@@ -117,8 +122,17 @@ const AdminSellerApplicationsPage = () => {
                 <a href={item.sellerPhotoUrl} className="underline text-blue-700" target="_blank" rel="noreferrer">Seller Photo</a>
                 <a href={item.governmentIdUrl} className="underline text-blue-700" target="_blank" rel="noreferrer">Government ID</a>
               </div>
+              {item.existingUserConflict?.exists && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  Existing account found for this request
+                  {item.existingUserConflict.sameEmail ? " with the same email" : ""}
+                  {item.existingUserConflict.sameEmail && item.existingUserConflict.samePhone ? " and" : ""}
+                  {item.existingUserConflict.samePhone ? " with the same phone number" : ""}.
+                  {item.existingUserConflict.role ? ` Current role: ${item.existingUserConflict.role}.` : ""}
+                </div>
+              )}
               <Input
-                placeholder="Review note (optional)"
+                placeholder="Rejection reason / review note"
                 value={reviewNotes[item._id] || ""}
                 onChange={(e) => setReviewNotes((prev) => ({ ...prev, [item._id]: e.target.value }))}
               />

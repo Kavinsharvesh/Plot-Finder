@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { MapPin, ArrowRight, Ruler, Loader2 } from "lucide-react";
 import { tnSamplePlots } from "@/data/tnMarketplace";
-import { fetchListings } from "@/lib/api";
+import { fetchLegacyPlots, fetchListings, type LegacyPlotLocation } from "@/lib/api";
 import { getPlotPlaceholder, resolveMediaUrl } from "@/lib/media";
 
 const zones = ["All", "Residential", "Commercial", "Agricultural", "Farm"];
@@ -19,6 +19,21 @@ interface APIListing {
   imageUrl?: string;
   images?: string[];
   status: string;
+}
+
+interface LegacyPlotCard {
+  _id: string;
+  name: string;
+  district: string;
+  village?: string;
+  taluk?: string;
+  plots: Array<{
+    plotNo: number;
+    sqft: number;
+    cent: number;
+    status: "available" | "sold" | "reserved";
+    price?: string;
+  }>;
 }
 
 // Normalize both API and local data to a common shape
@@ -46,10 +61,13 @@ const FeaturedPlots = () => {
   useEffect(() => {
     const load = async () => {
       try {
-        const listings = await fetchListings({ status: "approved", limit: 20 });
-        if (Array.isArray(listings) && listings.length > 0) {
-          setApiPlots(
-            listings.map((l: APIListing) => ({
+        const [listings, legacyPlots] = await Promise.all([
+          fetchListings({ status: "approved", limit: 20 }),
+          fetchLegacyPlots({ limit: 20 }),
+        ]);
+
+        const listingCards = Array.isArray(listings)
+          ? listings.map((l: APIListing) => ({
               id: l._id,
               title: l.title,
               district: l.district,
@@ -65,8 +83,32 @@ const FeaturedPlots = () => {
                   : undefined,
               source: "api" as const,
             }))
-          );
-        }
+          : [];
+
+        const legacyCards = Array.isArray(legacyPlots)
+          ? legacyPlots
+              .map((plot: LegacyPlotLocation | LegacyPlotCard) => {
+                const availablePlot = plot.plots?.find((item) => item.status === "available") || plot.plots?.[0];
+                if (!availablePlot) return null;
+
+                const parsedPrice = Number(String(availablePlot.price || "").replace(/[^\d.]/g, ""));
+                return {
+                  id: plot._id,
+                  title: plot.name,
+                  district: plot.district,
+                  area: plot.village || plot.taluk || plot.district,
+                  plotType: "residential",
+                  sizeSqft: availablePlot.sqft,
+                  priceLakhs: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : Math.round(availablePlot.cent * 12),
+                  source: "api" as const,
+                };
+              })
+              .filter(Boolean) as DisplayPlot[]
+          : [];
+
+        const mergedById = new Map<string, DisplayPlot>();
+        [...listingCards, ...legacyCards].forEach((plot) => mergedById.set(plot.id, plot));
+        setApiPlots(Array.from(mergedById.values()));
       } catch (err) {
         console.warn("Could not fetch API listings for featured section, using local data");
       } finally {

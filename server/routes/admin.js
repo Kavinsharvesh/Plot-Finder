@@ -96,6 +96,39 @@ router.get('/seller-applications', async (req, res) => {
             limit,
             sort: { createdAt: -1 },
         });
+
+        const enrichedData = await Promise.all(
+            (Array.isArray(result.data) ? result.data : []).map(async (application) => {
+                const existingUser = await User.findOne({
+                    $or: [
+                        { email: application.email },
+                        { phone: application.phone },
+                    ],
+                }).select('name email phone role');
+                const applicationData = typeof application.toObject === 'function' ? application.toObject() : application;
+
+                return {
+                    ...applicationData,
+                    existingUserConflict: existingUser
+                        ? {
+                            exists: true,
+                            sameEmail: existingUser.email === application.email,
+                            samePhone: existingUser.phone === application.phone,
+                            role: existingUser.role,
+                            name: existingUser.name,
+                            email: existingUser.email,
+                            phone: existingUser.phone,
+                        }
+                        : {
+                            exists: false,
+                            sameEmail: false,
+                            samePhone: false,
+                        },
+                };
+            })
+        );
+
+        result.data = enrichedData;
         res.json(result);
     } catch (error) {
         console.error('Fetch seller applications error:', error);
@@ -111,11 +144,16 @@ router.put('/seller-applications/:id/status', async (req, res) => {
             return res.status(400).json({ message: 'Invalid status' });
         }
 
+        const normalizedReviewNote = String(reviewNote || '').trim();
+        if (status === 'rejected' && !normalizedReviewNote) {
+            return res.status(400).json({ message: 'Rejection reason is required' });
+        }
+
         const application = await SellerApplication.findByIdAndUpdate(
             req.params.id,
             {
                 status,
-                reviewNote: reviewNote || '',
+                reviewNote: normalizedReviewNote,
                 reviewedBy: req.user._id,
                 reviewedAt: new Date(),
             },
@@ -124,6 +162,50 @@ router.put('/seller-applications/:id/status', async (req, res) => {
 
         if (!application) {
             return res.status(404).json({ message: 'Seller application not found' });
+        }
+
+        if (status === 'approved') {
+            await User.updateMany(
+                {
+                    $or: [
+                        { email: application.email },
+                        { phone: application.phone },
+                    ],
+                    role: { $ne: 'admin' },
+                },
+                { $set: { role: 'seller' } }
+            );
+
+            try {
+                await sendMail({
+                    to: application.email,
+                    subject: 'Your seller verification request was approved',
+                    html: `
+                        <p>Hello ${application.name},</p>
+                        <p>Your seller verification request has been approved by the admin team.</p>
+                        <p>You can now access seller features using your approved account email.</p>
+                    `,
+                });
+            } catch (mailError) {
+                console.error('Seller approval mail failed:', mailError.message);
+            }
+        }
+
+        if (status === 'rejected') {
+            try {
+                await sendMail({
+                    to: application.email,
+                    subject: 'Your seller verification request was rejected',
+                    html: `
+                        <p>Hello ${application.name},</p>
+                        <p>Your seller verification request has been reviewed and rejected by the admin team.</p>
+                        <p><strong>Reason:</strong> ${normalizedReviewNote}</p>
+                        <p>You may correct the issue and submit a new seller verification request.</p>
+                    `,
+                });
+            } catch (mailError) {
+                console.error('Seller rejection mail failed:', mailError.message);
+            }
         }
 
         res.json(application);

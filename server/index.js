@@ -12,8 +12,8 @@ const TNPlot = require('./models/TNPlot');
 const errorHandler = require('./middleware/errorHandler');
 const ensureAdminUser = require('./utils/ensureAdminUser');
 
-// Load env variables
-dotenv.config();
+// Load env variables from the server folder even when started from the repo root.
+dotenv.config({ path: path.join(__dirname, '.env') });
 
 // Import routes
 const authRoutes = require('./routes/auth');

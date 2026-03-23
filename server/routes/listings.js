@@ -6,6 +6,7 @@ const { paginate } = require('../utils/pagination');
 const uploadListingFiles = require('../middleware/uploadListingFiles');
 const geocodeAddress = require('../utils/geocodeAddress');
 const { createEmptyProximityResult, fetchNearbyPlaces } = require('../services/proximitySearch');
+const { sendMail } = require('../utils/mailer');
 
 const router = express.Router();
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
@@ -114,6 +115,10 @@ router.post(
     ]),
     async (req, res) => {
         try {
+            if (req.user.role !== 'seller' && req.user.role !== 'admin') {
+                return res.status(403).json({ message: 'Only approved seller accounts can submit plot listings.' });
+            }
+
             const files = req.files || {};
             const coverPhoto = Array.isArray(files.coverPhoto) ? files.coverPhoto[0] : null;
             const galleryPhotos = Array.isArray(files.photos)
@@ -235,11 +240,11 @@ router.post(
                 sellerPhone,
                 sellerEmail: normalizedSellerEmail,
                 userId: req.user._id,
-                status: 'approved',
+                status: 'pending',
             });
 
             res.status(201).json({
-                message: 'Listing submitted successfully and published live.',
+                message: 'Listing submitted successfully and is awaiting admin approval.',
                 listing,
             });
         } catch (error) {
@@ -556,6 +561,23 @@ router.put('/:id/status', protect, admin, async (req, res) => {
 
         if (!listing) {
             return res.status(404).json({ message: 'Listing not found' });
+        }
+
+        if (status === 'approved' && listing.sellerEmail) {
+            try {
+                await sendMail({
+                    to: listing.sellerEmail,
+                    subject: 'Your plot listing was approved',
+                    html: `
+                        <p>Hello ${listing.sellerName || 'Seller'},</p>
+                        <p>Your plot listing has been approved by the admin team and is now ready to be shown on PlotsFinder.</p>
+                        <p><strong>Listing title:</strong> ${listing.title}</p>
+                        <p><strong>Location:</strong> ${listing.locality}, ${listing.district}</p>
+                    `,
+                });
+            } catch (mailError) {
+                console.error('Listing approval mail failed:', mailError.message);
+            }
         }
 
         res.json(listing);

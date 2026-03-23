@@ -1,5 +1,6 @@
 const express = require('express');
 const SellerApplication = require('../models/SellerApplication');
+const User = require('../models/User');
 const uploadSellerDocs = require('../middleware/uploadSellerDocs');
 const { sendMail } = require('../utils/mailer');
 
@@ -29,6 +30,11 @@ router.post(
 
             const normalizedEmail = String(email).trim().toLowerCase();
             const normalizedPhone = String(phone).replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
+
+            const existingUser = await User.findOne({ email: normalizedEmail }).select('_id email');
+            if (!existingUser) {
+                return res.status(400).json({ message: 'Mail does not exist. Please create a user account first.' });
+            }
 
             const existingPending = await SellerApplication.findOne({
                 email: normalizedEmail,
@@ -65,6 +71,22 @@ router.post(
                 });
             } catch (mailError) {
                 console.error('Seller application mail failed:', mailError.message);
+            }
+
+            try {
+                await sendMail({
+                    to: application.email,
+                    subject: 'Seller verification request received',
+                    html: `
+                        <p>Hello ${application.name},</p>
+                        <p>We received your seller verification request successfully.</p>
+                        <p>Our admin team will review your documents and notify you once the request is approved or rejected.</p>
+                        <p><strong>Submitted email:</strong> ${application.email}</p>
+                        <p><strong>Submitted phone:</strong> ${application.phone}</p>
+                    `,
+                });
+            } catch (mailError) {
+                console.error('Seller acknowledgment mail failed:', mailError.message);
             }
 
             res.status(201).json({

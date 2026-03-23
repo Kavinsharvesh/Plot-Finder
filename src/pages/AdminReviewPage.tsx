@@ -114,11 +114,16 @@ const AdminReviewPage = () => {
   };
 
   const handleSellerStatusUpdate = async (applicationId: string, status: "approved" | "rejected") => {
+    if (status === "rejected" && !String(reviewNote[applicationId] || "").trim()) {
+      toast.error("Enter a rejection reason before rejecting this seller request.");
+      return;
+    }
+
     setSellerActionLoadingId(applicationId);
     try {
       await updateAdminSellerApplicationStatus(applicationId, {
         status,
-        reviewNote: reviewNote[applicationId] || "",
+        reviewNote: String(reviewNote[applicationId] || "").trim(),
       });
       toast.success(`Seller request ${status}.`);
       setPendingSellerApplications((prev) => prev.filter((item) => item._id !== applicationId));
@@ -183,8 +188,18 @@ const AdminReviewPage = () => {
                       </a>
                     </div>
 
+                    {application.existingUserConflict?.exists && (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                        Existing account found for this request
+                        {application.existingUserConflict.sameEmail ? " with the same email" : ""}
+                        {application.existingUserConflict.sameEmail && application.existingUserConflict.samePhone ? " and" : ""}
+                        {application.existingUserConflict.samePhone ? " with the same phone number" : ""}.
+                        {application.existingUserConflict.role ? ` Current role: ${application.existingUserConflict.role}.` : ""}
+                      </div>
+                    )}
+
                     <Textarea
-                      placeholder="Optional review note"
+                      placeholder="Rejection reason / review note"
                       value={reviewNote[application._id] || ""}
                       onChange={(e) => setReviewNote((prev) => ({ ...prev, [application._id]: e.target.value }))}
                     />

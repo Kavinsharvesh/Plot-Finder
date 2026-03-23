@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { useToast } from "@/hooks/use-toast";
-import { checkSellerEligibility, clearAuth, loginUser, registerUser } from "@/lib/api";
+import { checkSellerEligibility, checkSignupAvailability, clearAuth, loginUser, registerUser, sendSignupOtp, verifySignupOtp } from "@/lib/api";
 
 const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
@@ -21,6 +22,14 @@ const LoginPage = () => {
     password: "",
     confirmPassword: "",
   });
+  const [signupOtp, setSignupOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [phoneVerified, setPhoneVerified] = useState(false);
+  const [otpDeliveryHint, setOtpDeliveryHint] = useState("");
+  const [availabilityHint, setAvailabilityHint] = useState("");
+  const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -30,11 +39,122 @@ const LoginPage = () => {
   const adminApprovalFlow = intent === "admin-approval";
   const sellerSignupFlow = intent === "seller-signup";
   const sellerLoginFlow = intent === "seller-login";
+  const requiresOtpVerification = !sellerSignupFlow;
 
   useEffect(() => {
     if (!prefillEmail) return;
     setLoginData((prev) => ({ ...prev, email: prefillEmail }));
   }, [prefillEmail]);
+
+  const resetSignupVerification = () => {
+    setSignupOtp("");
+    setOtpSent(false);
+    setPhoneVerified(false);
+    setOtpDeliveryHint("");
+    setAvailabilityHint("");
+  };
+
+  const updateSignupField = (field: keyof typeof signupData, value: string) => {
+    setSignupData((prev) => {
+      const next = { ...prev, [field]: value };
+      return next;
+    });
+
+    if (field === "email" || field === "phone") {
+      resetSignupVerification();
+    }
+  };
+
+  const checkAvailability = async () => {
+    if (!signupData.email || !signupData.phone) return false;
+
+    setIsCheckingAvailability(true);
+    try {
+      const result = await checkSignupAvailability({
+        email: signupData.email,
+        phone: signupData.phone,
+      });
+      setAvailabilityHint(result.message);
+      return result.available;
+    } catch (error: any) {
+      setAvailabilityHint(error.message);
+      throw error;
+    } finally {
+      setIsCheckingAvailability(false);
+    }
+  };
+
+  const handleSendOtp = async () => {
+    if (!signupData.email || !signupData.phone) {
+      toast({ title: "Email and phone required", description: "Enter your email and phone number first.", variant: "destructive" });
+      return;
+    }
+
+    setIsSendingOtp(true);
+    try {
+      if (sellerSignupFlow) {
+        const eligibility = await checkSellerEligibility({
+          email: signupData.email,
+          phone: signupData.phone,
+        });
+        if (!eligibility.eligible) {
+          toast({
+            title: "Seller Not Approved",
+            description:
+              eligibility.status === "pending"
+                ? "Your seller verification is still pending admin approval."
+                : eligibility.status === "rejected"
+                ? `Seller verification rejected${eligibility.reviewNote ? `: ${eligibility.reviewNote}` : "."}`
+                : "No approved seller verification found for this email and phone.",
+            variant: "destructive",
+          });
+          return;
+        }
+      }
+
+      await checkAvailability();
+      const result = await sendSignupOtp({
+        email: signupData.email,
+        phone: signupData.phone,
+      });
+      setOtpSent(true);
+      setOtpDeliveryHint(
+        result.delivery === "sms"
+          ? "OTP sent to your phone number."
+          : result.debugOtp
+          ? `Local test OTP: ${result.debugOtp}`
+          : result.message
+      );
+      toast({ title: "OTP Sent", description: result.message });
+    } catch (error: any) {
+      toast({ title: "Could not send OTP", description: error.message, variant: "destructive" });
+    } finally {
+      setIsSendingOtp(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (signupOtp.length !== 4) {
+      toast({ title: "OTP required", description: "Enter the 4-digit OTP.", variant: "destructive" });
+      return;
+    }
+
+    setIsVerifyingOtp(true);
+    try {
+      const result = await verifySignupOtp({
+        email: signupData.email,
+        phone: signupData.phone,
+        otp: signupOtp,
+      });
+      setPhoneVerified(true);
+      setOtpDeliveryHint(result.message);
+      toast({ title: "Phone Verified", description: result.message });
+    } catch (error: any) {
+      toast({ title: "OTP Verification Failed", description: error.message, variant: "destructive" });
+    } finally {
+      setIsVerifyingOtp(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,7 +202,15 @@ const LoginPage = () => {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!signupData.name || !signupData.email || !signupData.password) {
+    if (!signupData.email || !signupData.phone) {
+      toast({ title: "Error", description: "Please fill in your email and phone number", variant: "destructive" });
+      return;
+    }
+    if (requiresOtpVerification && !phoneVerified) {
+      toast({ title: "Phone verification required", description: "Verify your phone number with OTP before continuing.", variant: "destructive" });
+      return;
+    }
+    if (!signupData.name || !signupData.password) {
       toast({ title: "Error", description: "Please fill in all required fields", variant: "destructive" });
       return;
     }
@@ -96,29 +224,6 @@ const LoginPage = () => {
     }
     setIsLoading(true);
     try {
-      if (sellerSignupFlow) {
-        if (!signupData.phone) {
-          toast({ title: "Phone required", description: "Phone is required for seller signup.", variant: "destructive" });
-          return;
-        }
-        const eligibility = await checkSellerEligibility({
-          email: signupData.email,
-          phone: signupData.phone,
-        });
-        if (!eligibility.eligible) {
-          toast({
-            title: "Seller Not Approved",
-            description:
-              eligibility.status === "pending"
-                ? "Your seller verification is still pending admin approval."
-                : eligibility.status === "rejected"
-                ? `Seller verification rejected${eligibility.reviewNote ? `: ${eligibility.reviewNote}` : "."}`
-                : "No approved seller verification found for this email and phone.",
-            variant: "destructive",
-          });
-          return;
-        }
-      }
       const result = await registerUser({
         name: signupData.name,
         email: signupData.email,
@@ -163,7 +268,7 @@ const LoginPage = () => {
                 {adminApprovalFlow
                   ? "Enter admin password to review this listing."
                   : sellerSignupFlow
-                  ? "Signup only after admin approves your seller verification."
+                  ? "Complete normal signup after admin approves your seller verification."
                   : sellerLoginFlow
                   ? "Only approved seller account can login here."
                   : "Find your perfect plot in Tamil Nadu"}
@@ -282,8 +387,8 @@ const LoginPage = () => {
                           placeholder="Enter your full name"
                           className="pl-10"
                           value={signupData.name}
-                          onChange={(e) => setSignupData({ ...signupData, name: e.target.value })}
-                          disabled={isLoading}
+                          onChange={(e) => updateSignupField("name", e.target.value)}
+                          disabled={isLoading || (requiresOtpVerification && !phoneVerified)}
                         />
                       </div>
                     </div>
@@ -297,8 +402,13 @@ const LoginPage = () => {
                           placeholder="Enter your email"
                           className="pl-10"
                           value={signupData.email}
-                          onChange={(e) => setSignupData({ ...signupData, email: e.target.value })}
-                          disabled={isLoading}
+                          onChange={(e) => updateSignupField("email", e.target.value)}
+                          onBlur={() => {
+                            if (requiresOtpVerification && signupData.email && signupData.phone && !phoneVerified) {
+                              void checkAvailability().catch(() => undefined);
+                            }
+                          }}
+                          disabled={isLoading || isSendingOtp || isVerifyingOtp}
                         />
                       </div>
                     </div>
@@ -312,11 +422,75 @@ const LoginPage = () => {
                           placeholder="Enter your phone number"
                           className="pl-10"
                           value={signupData.phone}
-                          onChange={(e) => setSignupData({ ...signupData, phone: e.target.value })}
-                          disabled={isLoading}
+                          onChange={(e) => updateSignupField("phone", e.target.value)}
+                          onBlur={() => {
+                            if (requiresOtpVerification && signupData.email && signupData.phone && !phoneVerified) {
+                              void checkAvailability().catch(() => undefined);
+                            }
+                          }}
+                          disabled={isLoading || isSendingOtp || isVerifyingOtp}
                         />
                       </div>
                     </div>
+
+                    {requiresOtpVerification && !phoneVerified && (
+                      <div className="space-y-3 rounded-xl border border-slate-200 p-4 bg-slate-50/70">
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                          <div>
+                            <p className="text-sm font-medium">Verify phone number</p>
+                            <p className="text-xs text-muted-foreground">
+                              We’ll check whether the email already exists and send a 4-digit OTP to your phone.
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={handleSendOtp}
+                            disabled={isLoading || isSendingOtp || isVerifyingOtp || isCheckingAvailability}
+                          >
+                            {isSendingOtp ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Sending OTP...</> : otpSent ? "Resend OTP" : "Send OTP"}
+                          </Button>
+                        </div>
+
+                        {(availabilityHint || otpDeliveryHint) && (
+                          <p className="text-xs text-muted-foreground">
+                            {otpDeliveryHint || availabilityHint}
+                          </p>
+                        )}
+
+                        {otpSent && (
+                          <div className="space-y-3">
+                            <label className="block text-sm font-medium">Enter 4-digit OTP</label>
+                            <InputOTP maxLength={4} value={signupOtp} onChange={setSignupOtp} disabled={isVerifyingOtp || isLoading}>
+                              <InputOTPGroup>
+                                <InputOTPSlot index={0} />
+                                <InputOTPSlot index={1} />
+                                <InputOTPSlot index={2} />
+                                <InputOTPSlot index={3} />
+                              </InputOTPGroup>
+                            </InputOTP>
+                            <Button
+                              type="button"
+                              className="w-full"
+                              onClick={handleVerifyOtp}
+                              disabled={isLoading || isVerifyingOtp || signupOtp.length !== 4}
+                            >
+                              {isVerifyingOtp ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Verifying OTP...</> : "Verify OTP"}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {requiresOtpVerification && phoneVerified && (
+                      <p className="text-sm text-green-600">Phone number verified. You can continue with the remaining signup fields.</p>
+                    )}
+
+                    {sellerSignupFlow && (
+                      <p className="text-sm text-muted-foreground">
+                        OTP verification is not required for seller signup. Your seller approval has already been handled by admin review.
+                      </p>
+                    )}
 
                     <div>
                       <label className="block text-sm font-medium mb-2">Password</label>
@@ -327,8 +501,8 @@ const LoginPage = () => {
                           placeholder="Create a password"
                           className="pl-10 pr-10"
                           value={signupData.password}
-                          onChange={(e) => setSignupData({ ...signupData, password: e.target.value })}
-                          disabled={isLoading}
+                          onChange={(e) => updateSignupField("password", e.target.value)}
+                          disabled={isLoading || (requiresOtpVerification && !phoneVerified)}
                         />
                         <button
                           type="button"
@@ -353,20 +527,20 @@ const LoginPage = () => {
                           placeholder="Confirm your password"
                           className="pl-10"
                           value={signupData.confirmPassword}
-                          onChange={(e) => setSignupData({ ...signupData, confirmPassword: e.target.value })}
-                          disabled={isLoading}
+                          onChange={(e) => updateSignupField("confirmPassword", e.target.value)}
+                          disabled={isLoading || (requiresOtpVerification && !phoneVerified)}
                         />
                       </div>
                     </div>
 
-                    <Button type="submit" className="w-full btn-gold py-6" disabled={isLoading}>
+                    <Button type="submit" className="w-full btn-gold py-6" disabled={isLoading || (requiresOtpVerification && !phoneVerified)}>
                       {isLoading ? (
                         <>
                           <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                           Creating Account...
                         </>
                       ) : (
-                        "Create Account"
+                        requiresOtpVerification ? (phoneVerified ? "Create Account" : "Verify Phone To Continue") : "Create Seller Account"
                       )}
                     </Button>
 

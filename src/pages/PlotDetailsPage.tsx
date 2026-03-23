@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   fetchFavorites,
+  fetchLegacyPlotById,
   fetchListingById,
   fetchListingProximity,
   isAuthenticated,
@@ -62,6 +63,7 @@ interface ListingDetail {
   description?: string;
   sellerName: string;
   sellerPhone: string;
+  source?: "listing" | "legacy";
 }
 
 interface RecommendedPlotRouteData {
@@ -393,8 +395,44 @@ const PlotDetailsPage = () => {
       if (!plotId) return;
       setLoading(true);
       try {
-        const data = await fetchListingById(plotId);
-        setListing(data);
+        try {
+          const data = await fetchListingById(plotId);
+          setListing({ ...data, source: "listing" });
+        } catch {
+          const legacy = await fetchLegacyPlotById(plotId);
+          const availablePlot = legacy.plots?.find((item) => item.status === "available") || legacy.plots?.[0];
+
+          if (!availablePlot) {
+            throw new Error("Legacy plot has no segmented entries");
+          }
+
+          const parsedPrice = Number(String(availablePlot.price || "").replace(/[^\d.]/g, ""));
+          const normalizedLegacy: ListingDetail = {
+            _id: legacy._id,
+            title: legacy.name,
+            district: legacy.district,
+            locality: legacy.village || legacy.taluk || legacy.region,
+            location: [legacy.village, legacy.taluk, legacy.district].filter(Boolean).join(", "),
+            latitude: Array.isArray(legacy.coords) ? legacy.coords[1] : undefined,
+            longitude: Array.isArray(legacy.coords) ? legacy.coords[0] : undefined,
+            plotType: "residential",
+            sizeSqft: availablePlot.sqft,
+            priceLakhs: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : Math.round(availablePlot.cent * 12),
+            facing: "Not specified",
+            approvalType: legacy.region?.toUpperCase?.() || "Legacy Layout",
+            possessionStatus: "ready_to_register",
+            amenities: [
+              `Location ID: ${legacy.locationId}`,
+              `Available plots: ${legacy.plots.filter((item) => item.status === "available").length}`,
+              legacy.roadWidth ? `Road width: ${legacy.roadWidth}` : "",
+            ].filter(Boolean),
+            description: `Legacy Atlas layout containing ${legacy.plots.length} segmented plots.`,
+            sellerName: "PlotsFinder",
+            sellerPhone: "",
+            source: "legacy",
+          };
+          setListing(normalizedLegacy);
+        }
       } catch (error) {
         console.error("Failed to load listing details", error);
         setListing(null);
@@ -442,6 +480,12 @@ const PlotDetailsPage = () => {
   useEffect(() => {
     const loadProximity = async () => {
       if (!plotId) return;
+      if (listing?.source === "legacy") {
+        setProximity(null);
+        setProximityError(null);
+        setProximityLoading(false);
+        return;
+      }
       setProximityLoading(true);
       setProximityError(null);
       try {
@@ -457,7 +501,7 @@ const PlotDetailsPage = () => {
     };
 
     void loadProximity();
-  }, [plotId]);
+  }, [plotId, listing?.source]);
 
   const center = useMemo(() => {
     if (!listing) return [78.6569, 11.1271] as [number, number];
@@ -738,6 +782,7 @@ const PlotDetailsPage = () => {
 
   const handleContact = () => {
     if (!listing) return;
+    if (!listing.sellerPhone) return;
     if (!loggedIn) {
       const redirect = encodeURIComponent(`/plot/${listing._id}`);
       navigate(`/login?redirect=${redirect}&intent=plot-view`);
@@ -1233,7 +1278,9 @@ const PlotDetailsPage = () => {
 
               {!loggedIn && (
                 <p className="mt-3 text-xs text-slate-500">
-                  Login is required before seller contact details are revealed.
+                  {listing.sellerPhone
+                    ? "Login is required before seller contact details are revealed."
+                    : "Seller contact is not available for this legacy Atlas plot."}
                 </p>
               )}
             </div>

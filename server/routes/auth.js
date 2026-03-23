@@ -1,43 +1,291 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const SellerApplication = require('../models/SellerApplication');
+const SignupOtp = require('../models/SignupOtp');
 const { protect } = require('../middleware/auth');
+const { sendPhoneOtp } = require('../utils/sms');
 
 const router = express.Router();
+const OTP_EXPIRY_MINUTES = 10;
+const OTP_MAX_ATTEMPTS = 5;
+
+const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
+const normalizePhone = (value) => String(value || '').replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
+const isValidEmail = (email) => /^\S+@\S+\.\S+$/.test(email);
+const isValidPhone = (phone) => /^\d{10}$/.test(phone);
+const hashOtp = (value) => require('crypto').createHash('sha256').update(String(value)).digest('hex');
+
+const getApprovedSellerApplication = async ({ email, phone }) => {
+    if (!email || !phone) return null;
+
+    return SellerApplication.findOne({
+        email,
+        phone,
+        status: 'approved',
+    }).sort({ createdAt: -1 });
+};
+
+const getExistingSignupConflict = async ({ email, phone }) => {
+    const [emailUser, phoneUser] = await Promise.all([
+        User.findOne({ email }),
+        User.findOne({ phone }),
+    ]);
+
+    if (emailUser) {
+        if (!emailUser.isActive) {
+            return {
+                status: 403,
+                message: emailUser.removalReason
+                    ? `This email has been blocked from signup. Reason: ${emailUser.removalReason}`
+                    : 'This email has been blocked from signup. Contact support.',
+            };
+        }
+
+        return { status: 400, message: 'User already exists with this email' };
+    }
+
+    if (phoneUser) {
+        if (!phoneUser.isActive) {
+            return {
+                status: 403,
+                message: phoneUser.removalReason
+                    ? `This phone number has been blocked from signup. Reason: ${phoneUser.removalReason}`
+                    : 'This phone number has been blocked from signup. Contact support.',
+            };
+        }
+
+        return { status: 400, message: 'User already exists with this phone number' };
+    }
+
+    return null;
+};
 
 // Generate JWT token
 const generateToken = (id) => {
     return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '30d' });
 };
 
+// POST /api/auth/signup/check-availability
+router.post('/signup/check-availability', async (req, res) => {
+    try {
+        const email = normalizeEmail(req.body.email);
+        const phone = normalizePhone(req.body.phone);
+
+        if (!email || !isValidEmail(email)) {
+            return res.status(400).json({ message: 'Valid email is required' });
+        }
+
+        if (!phone || !isValidPhone(phone)) {
+            return res.status(400).json({ message: 'Valid 10-digit phone number is required' });
+        }
+
+        const conflict = await getExistingSignupConflict({ email, phone });
+        if (conflict) {
+            return res.status(conflict.status).json({
+                available: false,
+                emailAvailable: conflict.message !== 'User already exists with this email',
+                phoneAvailable: conflict.message !== 'User already exists with this phone number',
+                message: conflict.message,
+            });
+        }
+
+        res.json({
+            available: true,
+            emailAvailable: true,
+            phoneAvailable: true,
+            message: 'Email and phone number are available',
+        });
+    } catch (error) {
+        console.error('Signup availability check error:', error);
+        res.status(500).json({ message: 'Server error checking signup availability' });
+    }
+});
+
+// GET /api/auth/check-email-exists?email=
+router.get('/check-email-exists', async (req, res) => {
+    try {
+        const email = normalizeEmail(req.query.email);
+
+        if (!email || !isValidEmail(email)) {
+            return res.status(400).json({ message: 'Valid email is required' });
+        }
+
+        const user = await User.findOne({ email }).select('name email role');
+        res.json({
+            exists: Boolean(user),
+            message: user ? 'Email exists' : 'Mail does not exist',
+            user: user ? { name: user.name, email: user.email, role: user.role } : null,
+        });
+    } catch (error) {
+        console.error('Check email exists error:', error);
+        res.status(500).json({ message: 'Server error checking email' });
+    }
+});
+
+// POST /api/auth/signup/send-otp
+router.post('/signup/send-otp', async (req, res) => {
+    try {
+        const email = normalizeEmail(req.body.email);
+        const phone = normalizePhone(req.body.phone);
+
+        if (!email || !isValidEmail(email)) {
+            return res.status(400).json({ message: 'Valid email is required' });
+        }
+
+        if (!phone || !isValidPhone(phone)) {
+            return res.status(400).json({ message: 'Valid 10-digit phone number is required' });
+        }
+
+        const conflict = await getExistingSignupConflict({ email, phone });
+        if (conflict) {
+            return res.status(conflict.status).json({ message: conflict.message });
+        }
+
+        const otp = String(Math.floor(1000 + Math.random() * 9000));
+        const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
+        const deliveryResult = await sendPhoneOtp({ phone, otp });
+
+        await SignupOtp.findOneAndUpdate(
+            { email, phone, purpose: 'signup' },
+            {
+                email,
+                phone,
+                purpose: 'signup',
+                codeHash: hashOtp(otp),
+                expiresAt,
+                verifiedAt: null,
+                attempts: 0,
+                delivery: deliveryResult.delivery,
+            },
+            { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+
+        res.json({
+            message: deliveryResult.delivery === 'sms'
+                ? 'OTP sent to your phone number'
+                : 'OTP generated for local testing. Check the server console.',
+            expiresInMinutes: OTP_EXPIRY_MINUTES,
+            delivery: deliveryResult.delivery,
+            ...(deliveryResult.debugOtp ? { debugOtp: deliveryResult.debugOtp } : {}),
+        });
+    } catch (error) {
+        console.error('Send signup OTP error:', error);
+        res.status(500).json({ message: error.message || 'Server error sending OTP' });
+    }
+});
+
+// POST /api/auth/signup/verify-otp
+router.post('/signup/verify-otp', async (req, res) => {
+    try {
+        const email = normalizeEmail(req.body.email);
+        const phone = normalizePhone(req.body.phone);
+        const otp = String(req.body.otp || '').trim();
+
+        if (!email || !isValidEmail(email)) {
+            return res.status(400).json({ message: 'Valid email is required' });
+        }
+
+        if (!phone || !isValidPhone(phone)) {
+            return res.status(400).json({ message: 'Valid 10-digit phone number is required' });
+        }
+
+        if (!/^\d{4}$/.test(otp)) {
+            return res.status(400).json({ message: 'Enter the 4-digit OTP' });
+        }
+
+        const record = await SignupOtp.findOne({ email, phone, purpose: 'signup' });
+        if (!record) {
+            return res.status(400).json({ message: 'Request a new OTP and try again' });
+        }
+
+        if (record.expiresAt <= new Date()) {
+            await SignupOtp.deleteOne({ _id: record._id });
+            return res.status(400).json({ message: 'OTP expired. Request a new one.' });
+        }
+
+        if (record.attempts >= OTP_MAX_ATTEMPTS) {
+            return res.status(429).json({ message: 'Too many incorrect OTP attempts. Request a new OTP.' });
+        }
+
+        if (record.codeHash !== hashOtp(otp)) {
+            record.attempts += 1;
+            await record.save();
+            return res.status(400).json({ message: 'Incorrect OTP. Please try again.' });
+        }
+
+        record.verifiedAt = new Date();
+        record.attempts = 0;
+        await record.save();
+
+        res.json({ verified: true, message: 'Phone number verified successfully' });
+    } catch (error) {
+        console.error('Verify signup OTP error:', error);
+        res.status(500).json({ message: 'Server error verifying OTP' });
+    }
+});
+
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
     try {
-        const { name, email, phone, password } = req.body;
-        const normalizedEmail = String(email || '').trim().toLowerCase();
-        const normalizedPhone = String(phone || '').replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
+        const { name, email, phone, password, sellerIntent } = req.body;
+        const normalizedEmail = normalizeEmail(email);
+        const normalizedPhone = normalizePhone(phone);
 
-        // Check if user already exists
-        const existingUser = await User.findOne({ email: normalizedEmail });
-        if (existingUser) {
-            if (!existingUser.isActive) {
-                return res.status(403).json({
-                    message: existingUser.removalReason
-                        ? `This email has been blocked from signup. Reason: ${existingUser.removalReason}`
-                        : 'This email has been blocked from signup. Contact support.',
-                });
-            }
-            return res.status(400).json({ message: 'User already exists with this email' });
+        if (!name || !String(name).trim()) {
+            return res.status(400).json({ message: 'Name is required' });
         }
 
-        // Create new user
-        const user = await User.create({
-            name,
-            email: normalizedEmail,
-            phone: normalizedPhone,
-            password,
-            role: 'user',
-        });
+        if (!normalizedEmail || !isValidEmail(normalizedEmail)) {
+            return res.status(400).json({ message: 'Valid email is required' });
+        }
+
+        if (!normalizedPhone || !isValidPhone(normalizedPhone)) {
+            return res.status(400).json({ message: 'Valid 10-digit phone number is required' });
+        }
+
+        if (!password || String(password).length < 6) {
+            return res.status(400).json({ message: 'Password must be at least 6 characters' });
+        }
+
+        const conflict = await getExistingSignupConflict({ email: normalizedEmail, phone: normalizedPhone });
+        if (conflict) {
+            return res.status(conflict.status).json({ message: conflict.message });
+        }
+
+        let verifiedOtp = null;
+        if (!sellerIntent) {
+            verifiedOtp = await SignupOtp.findOne({
+                email: normalizedEmail,
+                phone: normalizedPhone,
+                purpose: 'signup',
+                verifiedAt: { $ne: null },
+                expiresAt: { $gt: new Date() },
+            });
+
+            if (!verifiedOtp) {
+                return res.status(400).json({ message: 'Please verify your phone number with OTP before signup' });
+            }
+        }
+
+        let role = 'user';
+        if (sellerIntent) {
+            const approvedSellerApplication = await getApprovedSellerApplication({
+                email: normalizedEmail,
+                phone: normalizedPhone,
+            });
+
+            if (!approvedSellerApplication) {
+                return res.status(403).json({ message: 'Seller signup requires admin-approved verification.' });
+            }
+
+            role = 'seller';
+        }
+
+        const user = await User.create({ name, email: normalizedEmail, phone: normalizedPhone, password, role });
+        if (verifiedOtp) {
+            await SignupOtp.deleteOne({ _id: verifiedOtp._id });
+        }
 
         res.status(201).json({
             _id: user._id,
@@ -62,7 +310,7 @@ router.post('/register', async (req, res) => {
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const { email, password, sellerIntent } = req.body;
         const normalizedEmail = String(email || '').trim().toLowerCase();
 
         // Find user by email
@@ -83,6 +331,10 @@ router.post('/login', async (req, res) => {
         const isMatch = await user.comparePassword(password);
         if (!isMatch) {
             return res.status(401).json({ message: 'Invalid email or password' });
+        }
+
+        if (sellerIntent && user.role !== 'seller' && user.role !== 'admin') {
+            return res.status(403).json({ message: 'Only admin-approved seller accounts can use seller login.' });
         }
 
         // Update last login
