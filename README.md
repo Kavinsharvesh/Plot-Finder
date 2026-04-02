@@ -9,6 +9,7 @@ PlotsFinder is a Tamil Nadu-focused land marketplace built with a React + Vite f
 - Seller listing submission and approval flow
 - Admin moderation for listings, contacts, and seller applications
 - Recommendations powered by Atlas-backed data
+- Price AI valuation powered by an XGBoost microservice
 - Data Intelligence dashboard powered by live listing aggregates
 - Contact and inquiry management
 
@@ -36,6 +37,14 @@ Backend:
 - Helmet
 - express-rate-limit
 
+Machine Learning:
+- Python 3
+- Flask
+- XGBoost
+- scikit-learn
+- pandas
+- NumPy
+
 ## Project Structure
 
 ```text
@@ -43,6 +52,7 @@ Backend:
 ├── src/                # frontend app
 ├── public/             # static assets
 ├── server/             # backend API
+├── server/ml/          # Python ML microservice
 ├── package.json        # frontend scripts
 └── server/package.json # backend scripts
 ```
@@ -52,6 +62,7 @@ Backend:
 - `Buy`: browse approved listings
 - `Map`: view listings on a map
 - `Recommendations`: rank matching plots using Atlas-backed listing and TN plot data
+- `Price AI`: estimate plot market value using district, locality, plot type, facing, approval type, and area
 - `Data Intelligence`: pricing, district momentum, and market insights
 - `Sell`: create seller listings with coordinates and approval files
 - `Dashboard`: seller/user dashboard
@@ -59,7 +70,7 @@ Backend:
 
 ## Frontend Routes
 
-Current frontend pages are defined in [src/App.tsx](/Users/gokulkrishna/Plot-Finder/src/App.tsx):
+Current frontend pages are defined in [src/App.tsx](src/App.tsx):
 
 - `/`
 - `/buy`
@@ -67,6 +78,7 @@ Current frontend pages are defined in [src/App.tsx](/Users/gokulkrishna/Plot-Fin
 - `/sell`
 - `/services`
 - `/recommendations`
+- `/price-prediction`
 - `/data-intelligence`
 - `/resources`
 - `/plots/:plotId`
@@ -79,7 +91,7 @@ Note:
 
 ## Backend API Surface
 
-Mounted in [server/index.js](/Users/gokulkrishna/Plot-Finder/server/index.js):
+Mounted in [server/index.js](server/index.js):
 
 - `/api/auth`
 - `/api/plots`
@@ -92,6 +104,7 @@ Mounted in [server/index.js](/Users/gokulkrishna/Plot-Finder/server/index.js):
 - `/api/scrape`
 - `/api/tn-plots`
 - `/api/recommendations`
+- `/api/prediction`
 
 Health check:
 
@@ -126,6 +139,7 @@ Server `server/.env`:
 MONGODB_URI=your_mongodb_atlas_uri
 JWT_SECRET=your_jwt_secret
 PORT=5001
+ML_SERVER_URL=http://localhost:5002
 
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=change_me
@@ -150,6 +164,7 @@ Environment keys currently used in code:
 - `MONGODB_URI`
 - `JWT_SECRET`
 - `PORT`
+- `ML_SERVER_URL`
 - `ADMIN_EMAIL`
 - `ADMIN_PASSWORD`
 - `ADMIN_NAME`
@@ -179,9 +194,28 @@ npm install
 cd ..
 ```
 
+Create and activate a Python virtual environment for the ML service:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r server/ml/requirements.txt
+```
+
 ## Running Locally
 
-Start the backend:
+Start the ML service in terminal 1:
+
+```bash
+source .venv/bin/activate
+python3 server/ml/predict.py
+```
+
+ML service runs on:
+
+- `http://localhost:5002`
+
+Start the backend in terminal 2:
 
 ```bash
 cd server
@@ -192,7 +226,7 @@ Backend runs on:
 
 - `http://localhost:5001`
 
-Start the frontend in another terminal:
+Start the frontend in terminal 3:
 
 ```bash
 npm run dev
@@ -202,7 +236,7 @@ Frontend runs on:
 
 - `http://localhost:8080`
 
-The frontend dev server proxies API requests to the backend.
+The frontend dev server proxies API requests to the backend, and the backend proxies Price AI requests to the Python ML service.
 
 ## Useful Scripts
 
@@ -225,6 +259,13 @@ npm run seed
 npm run seed:marketplace
 ```
 
+ML service:
+
+```bash
+source .venv/bin/activate
+python3 server/ml/predict.py
+```
+
 ## Recommendations Module
 
 The recommendations feature is available at:
@@ -244,10 +285,38 @@ How it works:
 
 Main files:
 
-- [server/routes/recommendations.js](/Users/gokulkrishna/Plot-Finder/server/routes/recommendations.js)
-- [server/services/knnRecommendation.js](/Users/gokulkrishna/Plot-Finder/server/services/knnRecommendation.js)
-- [src/pages/RecommendationsPage.tsx](/Users/gokulkrishna/Plot-Finder/src/pages/RecommendationsPage.tsx)
-- [src/components/RecommendationsMap.tsx](/Users/gokulkrishna/Plot-Finder/src/components/RecommendationsMap.tsx)
+- [server/routes/recommendations.js](server/routes/recommendations.js)
+- [server/services/knnRecommendation.js](server/services/knnRecommendation.js)
+- [src/pages/RecommendationsPage.tsx](src/pages/RecommendationsPage.tsx)
+- [src/components/RecommendationsMap.tsx](src/components/RecommendationsMap.tsx)
+
+## Price AI
+
+The Price AI feature is available at:
+
+- `/price-prediction`
+
+Backend endpoints:
+
+- `GET /api/prediction/health`
+- `POST /api/prediction/predict`
+- `POST /api/prediction/train`
+
+It currently provides:
+
+- live ML health checks so the UI can show whether the AI server is online
+- XGBoost-based plot valuation using district, locality, plot type, facing, approval type, and area
+- prediction output in lakhs
+- estimated lower and upper price range around the predicted value
+- on-demand retraining from listing data stored in MongoDB
+- automatic local model loading from `xgboost_model.json` and `encoders.json`
+
+Main files:
+
+- [src/pages/PricePredictionPage.tsx](src/pages/PricePredictionPage.tsx)
+- [server/routes/pricePrediction.js](server/routes/pricePrediction.js)
+- [server/ml/predict.py](server/ml/predict.py)
+- [server/ml/README_ML.md](server/ml/README_ML.md)
 
 ## Data Intelligence
 
@@ -271,9 +340,9 @@ It currently provides:
 
 Main files:
 
-- [server/routes/dataIntelligence.js](/Users/gokulkrishna/Plot-Finder/server/routes/dataIntelligence.js)
-- [src/pages/DataIntelligence.tsx](/Users/gokulkrishna/Plot-Finder/src/pages/DataIntelligence.tsx)
-- [src/components/DataIntelligencePreview.tsx](/Users/gokulkrishna/Plot-Finder/src/components/DataIntelligencePreview.tsx)
+- [server/routes/dataIntelligence.js](server/routes/dataIntelligence.js)
+- [src/pages/DataIntelligence.tsx](src/pages/DataIntelligence.tsx)
+- [src/components/DataIntelligencePreview.tsx](src/components/DataIntelligencePreview.tsx)
 
 ## Seller Listing Flow
 
@@ -291,9 +360,9 @@ The backend:
 
 Main files:
 
-- [src/pages/SellPage.tsx](/Users/gokulkrishna/Plot-Finder/src/pages/SellPage.tsx)
-- [server/routes/listings.js](/Users/gokulkrishna/Plot-Finder/server/routes/listings.js)
-- [server/utils/geocodeAddress.js](/Users/gokulkrishna/Plot-Finder/server/utils/geocodeAddress.js)
+- [src/pages/SellPage.tsx](src/pages/SellPage.tsx)
+- [server/routes/listings.js](server/routes/listings.js)
+- [server/utils/geocodeAddress.js](server/utils/geocodeAddress.js)
 
 ## Admin Features
 
@@ -307,7 +376,7 @@ The backend includes admin routes for:
 
 Main file:
 
-- [server/routes/admin.js](/Users/gokulkrishna/Plot-Finder/server/routes/admin.js)
+- [server/routes/admin.js](server/routes/admin.js)
 
 ## Testing
 
@@ -328,8 +397,10 @@ node test-api.js
 
 - Frontend dev server uses port `8080`
 - Backend uses port `5001`
+- Price AI Python service uses port `5002`
 - If `vite` fails to install because of version conflicts, use the versions already pinned in `package.json`
 - Recommendations depend on Atlas data being present
+- Price AI training depends on MongoDB listing data being present
 - Maps require a valid Mapbox token
 - Email flows require SMTP env vars
 
@@ -346,6 +417,13 @@ If backend does not start:
 - confirm `server/.env` exists
 - confirm `MONGODB_URI` is valid
 - confirm port `5001` is free
+
+If Price AI does not start:
+
+- confirm the virtual environment is activated
+- run `pip install -r server/ml/requirements.txt`
+- confirm port `5002` is free
+- confirm `MONGODB_URI` is valid if the model needs to retrain from database data
 
 If map features do not render:
 
@@ -374,15 +452,21 @@ If you just want to run the project:
 
 ```bash
 # terminal 1
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r server/ml/requirements.txt
+python3 server/ml/predict.py
+
+# terminal 2
 cd server
 npm install
 npm run dev
 
-# terminal 2
+# terminal 3
 npm install
 npm run dev
 ```
 
 Then open:
 
-- `http://localhost:8081`
+- `http://localhost:8080`

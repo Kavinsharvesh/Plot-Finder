@@ -661,6 +661,31 @@ export const fetchRecommendations = async (query: RecommendationQuery): Promise<
     return Array.isArray(json) ? json : [];
 };
 
+export const checkPredictionHealth = async () => {
+    const res = await fetch(`${API_BASE}/prediction/health`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to check prediction health');
+    return json;
+};
+
+export const fetchPricePrediction = async (data: {
+    district: string;
+    locality: string;
+    plotType: string;
+    facing: string;
+    approvalType: string;
+    sizeSqft: number;
+}) => {
+    const res = await fetch(`${API_BASE}/prediction/predict`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Prediction failed');
+    return json;
+};
+
 // ─── Listings API (Sell page) ────────────────────────────
 
 export const createListing = async (data: {

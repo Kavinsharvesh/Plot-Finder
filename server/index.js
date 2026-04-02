@@ -28,6 +28,7 @@ const dataIntelligenceRoutes = require('./routes/dataIntelligence');
 const scrapeRoutes = require('./routes/scrape');
 const tnPlotRoutes = require('./routes/tnPlots');
 const recommendationRoutes = require('./routes/recommendations');
+const pricePredictionRoutes = require('./routes/pricePrediction');
 
 const app = express();
 const server = http.createServer(app);
@@ -74,6 +75,7 @@ app.use('/api/data-intelligence', dataIntelligenceRoutes);
 app.use('/api/scrape', scrapeRoutes);
 app.use('/api/tn-plots', tnPlotRoutes);
 app.use('/api/recommendations', recommendationRoutes);
+app.use('/api/prediction', pricePredictionRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

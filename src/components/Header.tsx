@@ -14,6 +14,7 @@ import {
   Sparkles,
   Tag,
   User,
+  Calculator,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -97,6 +98,7 @@ const Header = () => {
     { label: "Sell", href: "/sell", icon: Tag },
     { label: "Map", href: "/map", icon: Map },
     { label: "Recommendations", href: "/recommendations", icon: Sparkles },
+    { label: "Price AI", href: "/price-prediction", icon: Calculator },
     { label: "Services", href: "/services", icon: Briefcase },
     { label: "Resources", href: "/resources", icon: BookOpen },
     { label: "Data Intelligence", href: "/data-intelligence", icon: BarChart3},
