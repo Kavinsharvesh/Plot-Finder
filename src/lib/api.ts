@@ -144,11 +144,11 @@ export const checkSignupAvailability = async (data: { email: string; phone: stri
 };
 
 export const checkSellerEligibility = async (data: { email: string; phone: string }) => {
-    const res = await fetch(`${API_BASE}/user/check-seller-eligibility`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+    const searchParams = new URLSearchParams({
+        email: data.email,
+        phone: data.phone,
     });
+    const res = await fetch(`${API_BASE}/seller-applications/check?${searchParams.toString()}`);
     const json = await parseJsonResponse(res);
     if (!res.ok) throw new Error(json?.message || `Failed to check seller eligibility (${res.status})`);
     if (!json) throw new Error('Seller eligibility API returned an empty response');
@@ -867,6 +867,7 @@ export interface AdminStats {
     properties: { total: number };
     listings: { total: number; pending: number; approved: number; rejected: number; recent: number };
     contacts: { total: number; unread: number };
+    sellerApplications?: { pending: number };
 }
 
 export const fetchAdminStats = async (): Promise<AdminStats> => {
@@ -1032,6 +1033,35 @@ export const createSellerApplication = async (data: {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json?.message || 'Failed to create seller application');
+    return json;
+};
+
+export const submitSellerApplication = async (
+    data: {
+        name: string;
+        email: string;
+        phone: string;
+        idType?: string;
+    },
+    files: {
+        sellerPhoto: File;
+        governmentId: File;
+    }
+) => {
+    const formData = new FormData();
+    formData.append('name', data.name);
+    formData.append('email', data.email);
+    formData.append('phone', data.phone);
+    if (data.idType) formData.append('idType', data.idType);
+    formData.append('sellerPhoto', files.sellerPhoto);
+    formData.append('governmentId', files.governmentId);
+
+    const res = await fetch(`${API_BASE}/seller-applications`, {
+        method: 'POST',
+        body: formData,
+    });
+    const json = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(json?.message || 'Failed to submit seller application');
     return json;
 };
 

@@ -4,6 +4,7 @@ const Listing = require('../models/Listing');
 const Contact = require('../models/Contact');
 const Plot = require('../models/Plot');
 const Property = require('../models/Property');
+const SellerApplication = require('../models/SellerApplication');
 const { protect, admin } = require('../middleware/auth');
 const { paginate } = require('../utils/pagination');
 const { sendMail } = require('../utils/mailer');
@@ -28,6 +29,7 @@ router.get('/stats', async (req, res) => {
             totalProperties,
             recentUsers,
             recentListings,
+            pendingSellerApplications,
         ] = await Promise.all([
             User.countDocuments(),
             Plot.countDocuments(),
@@ -39,7 +41,8 @@ router.get('/stats', async (req, res) => {
             Listing.countDocuments({ status: 'rejected' }),
             Property.countDocuments(),
             User.countDocuments({ createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }),
-            Listing.countDocuments({ createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 60 * 1000) } }),
+            Listing.countDocuments({ createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }),
+            SellerApplication.countDocuments({ status: 'pending' }),
         ]);
 
         res.json({
@@ -63,6 +66,9 @@ router.get('/stats', async (req, res) => {
             contacts: {
                 total: totalContacts,
                 unread: unreadContacts,
+            },
+            sellerApplications: {
+                pending: pendingSellerApplications,
             },
         });
     } catch (error) {

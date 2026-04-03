@@ -15,6 +15,9 @@ import {
 } from "@/lib/api";
 import { toast } from "sonner";
 
+const isPdfFile = (url?: string) => /\.pdf($|\?)/i.test(url || "");
+const isImageFile = (url?: string) => /\.(png|jpe?g|webp|gif|bmp|svg)($|\?)/i.test(url || "");
+
 interface PendingListing {
   _id: string;
   title: string;
@@ -188,6 +191,41 @@ const AdminReviewPage = () => {
                       </a>
                     </div>
 
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {application.sellerPhotoUrl && (
+                        <div className="space-y-2">
+                          <p className="text-sm font-medium">Seller Photo Preview</p>
+                          <a href={application.sellerPhotoUrl} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                            <img
+                              src={application.sellerPhotoUrl}
+                              alt={`${application.name} seller proof`}
+                              className="h-64 w-full object-cover"
+                              loading="lazy"
+                            />
+                          </a>
+                        </div>
+                      )}
+                      {application.governmentIdUrl && (
+                        <div className="space-y-2">
+                          <p className="text-sm font-medium">Government ID Preview</p>
+                          {isPdfFile(application.governmentIdUrl) ? (
+                            <div className="flex h-64 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-sm text-muted-foreground">
+                              PDF proof uploaded. Use the link above to open and review the full document.
+                            </div>
+                          ) : (
+                            <a href={application.governmentIdUrl} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                              <img
+                                src={application.governmentIdUrl}
+                                alt={`${application.name} government ID`}
+                                className="h-64 w-full object-contain"
+                                loading="lazy"
+                              />
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
                     {application.existingUserConflict?.exists && (
                       <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
                         Existing account found for this request
@@ -283,6 +321,58 @@ const AdminReviewPage = () => {
                     </a>
                   )}
                 </div>
+
+                {!!(listing.photos || []).length && (
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+                    {(listing.photos || []).map((photo, index) => (
+                      <a
+                        key={`${listing._id}-preview-${index}`}
+                        href={photo}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
+                      >
+                        {isImageFile(photo) ? (
+                          <img
+                            src={photo}
+                            alt={`${listing.title} plot photo ${index + 1}`}
+                            className="h-40 w-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="flex h-40 items-center justify-center p-4 text-center text-sm text-muted-foreground">
+                            Open file
+                          </div>
+                        )}
+                      </a>
+                    ))}
+                  </div>
+                )}
+
+                {listing.approvalDocumentUrl && (
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium">Approval Document</p>
+                    {isPdfFile(listing.approvalDocumentUrl) ? (
+                      <div className="flex h-32 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-sm text-muted-foreground">
+                        PDF uploaded. Use the link above to open the approval document.
+                      </div>
+                    ) : (
+                      <a
+                        href={listing.approvalDocumentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
+                      >
+                        <img
+                          src={listing.approvalDocumentUrl}
+                          alt={`${listing.title} approval document`}
+                          className="max-h-72 w-full object-contain"
+                          loading="lazy"
+                        />
+                      </a>
+                    )}
+                  </div>
+                )}
 
                 <Textarea
                   placeholder="Optional review note"

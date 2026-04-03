@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { checkSellerEligibility, checkSignupAvailability, clearAuth, loginUser, registerUser } from "@/lib/api";
+import { checkSignupAvailability, clearAuth, loginUser, registerUser } from "@/lib/api";
 
 const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
@@ -30,8 +30,7 @@ const LoginPage = () => {
   const intent = searchParams.get("intent");
   const prefillEmail = searchParams.get("email") || "";
   const adminApprovalFlow = intent === "admin-approval";
-  const sellerSignupFlow = intent === "seller-signup";
-  const sellerLoginFlow = intent === "seller-login";
+  const sellerLoginFlow = intent === "seller-login" || intent === "seller-signup";
 
   useEffect(() => {
     if (!prefillEmail) return;
@@ -129,26 +128,6 @@ const LoginPage = () => {
     }
     setIsLoading(true);
     try {
-      if (sellerSignupFlow) {
-        const eligibility = await checkSellerEligibility({
-          email: signupData.email,
-          phone: signupData.phone,
-        });
-        if (!eligibility.eligible) {
-          toast({
-            title: "Seller Not Approved",
-            description:
-              eligibility.status === "pending"
-                ? "Your seller verification is still pending admin approval."
-                : eligibility.status === "rejected"
-                ? `Seller verification rejected${eligibility.reviewNote ? `: ${eligibility.reviewNote}` : "."}`
-                : "No approved seller verification found for this email and phone.",
-            variant: "destructive",
-          });
-          return;
-        }
-      }
-
       await checkAvailability();
 
       const result = await registerUser({
@@ -156,13 +135,10 @@ const LoginPage = () => {
         email: signupData.email,
         phone: signupData.phone,
         password: signupData.password,
-        sellerIntent: sellerSignupFlow,
       });
       toast({
         title: "Account Created!",
-        description: sellerSignupFlow
-          ? `Seller account approved. Welcome, ${result.name}!`
-          : `Welcome, ${result.name}! You are now logged in.`,
+        description: `Welcome, ${result.name}! You are now logged in.`,
       });
       navigate(redirectTo);
     } catch (error: any) {
@@ -189,28 +165,26 @@ const LoginPage = () => {
                 Back to Home
               </Link>
               <CardTitle className="text-2xl">
-                {adminApprovalFlow ? "Admin Approval Login" : sellerSignupFlow ? "Seller Signup" : sellerLoginFlow ? "Seller Login" : "Welcome to PlotsFinder"}
+                {adminApprovalFlow ? "Admin Approval Login" : sellerLoginFlow ? "Seller Login" : "Welcome to PlotsFinder"}
               </CardTitle>
               <p className="text-muted-foreground">
                 {adminApprovalFlow
                   ? "Enter admin password to review this listing."
-                  : sellerSignupFlow
-                  ? "Complete signup after admin approves your seller verification."
                   : sellerLoginFlow
-                  ? "Only approved seller account can login here."
+                  ? "Only approved seller accounts can log in here after admin approval."
                   : "Find your perfect plot in Tamil Nadu"}
               </p>
             </CardHeader>
             <CardContent>
-              <Tabs defaultValue={sellerSignupFlow ? "signup" : "login"} className="w-full">
-                {!adminApprovalFlow && !sellerSignupFlow && !sellerLoginFlow && (
+              <Tabs defaultValue="login" className="w-full">
+                {!adminApprovalFlow && !sellerLoginFlow && (
                   <TabsList className="grid w-full grid-cols-2 mb-6">
                     <TabsTrigger value="login">Login</TabsTrigger>
                     <TabsTrigger value="signup">Sign Up</TabsTrigger>
                   </TabsList>
                 )}
 
-                <TabsContent value="login" hidden={sellerSignupFlow}>
+                <TabsContent value="login">
                   <form onSubmit={handleLogin} className="space-y-4">
                     <div>
                       <label className="block text-sm font-medium mb-2">Email</label>
@@ -362,12 +336,6 @@ const LoginPage = () => {
                       <p className="text-sm text-muted-foreground">{availabilityHint}</p>
                     )}
 
-                    {sellerSignupFlow && (
-                      <p className="text-sm text-muted-foreground">
-                        Your seller approval is handled by admin review. Signup on this page is otherwise the same as a normal account.
-                      </p>
-                    )}
-
                     <div>
                       <label className="block text-sm font-medium mb-2">Password</label>
                       <div className="relative">
@@ -416,7 +384,7 @@ const LoginPage = () => {
                           Creating Account...
                         </>
                       ) : (
-                        sellerSignupFlow ? "Create Seller Account" : "Create Account"
+                        "Create Account"
                       )}
                     </Button>
 
