@@ -4,7 +4,6 @@ const Listing = require('../models/Listing');
 const Contact = require('../models/Contact');
 const Plot = require('../models/Plot');
 const Property = require('../models/Property');
-const SellerApplication = require('../models/SellerApplication');
 const { protect, admin } = require('../middleware/auth');
 const { paginate } = require('../utils/pagination');
 const { sendMail } = require('../utils/mailer');
@@ -29,7 +28,6 @@ router.get('/stats', async (req, res) => {
             totalProperties,
             recentUsers,
             recentListings,
-            pendingSellerApplications,
         ] = await Promise.all([
             User.countDocuments(),
             Plot.countDocuments(),
@@ -41,8 +39,7 @@ router.get('/stats', async (req, res) => {
             Listing.countDocuments({ status: 'rejected' }),
             Property.countDocuments(),
             User.countDocuments({ createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }),
-            Listing.countDocuments({ createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }),
-            SellerApplication.countDocuments({ status: 'pending' }),
+            Listing.countDocuments({ createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 60 * 1000) } }),
         ]);
 
         res.json({
@@ -67,151 +64,10 @@ router.get('/stats', async (req, res) => {
                 total: totalContacts,
                 unread: unreadContacts,
             },
-            sellerApplications: {
-                pending: pendingSellerApplications,
-            },
         });
     } catch (error) {
         console.error('Fetch stats error:', error);
         res.status(500).json({ message: 'Server error fetching statistics' });
-    }
-});
-
-// GET /api/admin/seller-applications - list seller verification requests
-router.get('/seller-applications', async (req, res) => {
-    try {
-        const { page = 1, limit = 20, status = 'pending', search } = req.query;
-        const filter = {};
-        if (status !== 'all') filter.status = status;
-        if (search) {
-            filter.$or = [
-                { name: { $regex: search, $options: 'i' } },
-                { email: { $regex: search, $options: 'i' } },
-                { phone: { $regex: search, $options: 'i' } },
-            ];
-        }
-
-        const result = await paginate(SellerApplication, filter, {
-            page,
-            limit,
-            sort: { createdAt: -1 },
-        });
-
-        const enrichedData = await Promise.all(
-            (Array.isArray(result.data) ? result.data : []).map(async (application) => {
-                const existingUser = await User.findOne({
-                    $or: [
-                        { email: application.email },
-                        { phone: application.phone },
-                    ],
-                }).select('name email phone role');
-                const applicationData = typeof application.toObject === 'function' ? application.toObject() : application;
-
-                return {
-                    ...applicationData,
-                    existingUserConflict: existingUser
-                        ? {
-                            exists: true,
-                            sameEmail: existingUser.email === application.email,
-                            samePhone: existingUser.phone === application.phone,
-                            role: existingUser.role,
-                            name: existingUser.name,
-                            email: existingUser.email,
-                            phone: existingUser.phone,
-                        }
-                        : {
-                            exists: false,
-                            sameEmail: false,
-                            samePhone: false,
-                        },
-                };
-            })
-        );
-
-        result.data = enrichedData;
-        res.json(result);
-    } catch (error) {
-        console.error('Fetch seller applications error:', error);
-        res.status(500).json({ message: 'Server error fetching seller applications' });
-    }
-});
-
-// PUT /api/admin/seller-applications/:id/status - approve/reject seller request
-router.put('/seller-applications/:id/status', async (req, res) => {
-    try {
-        const { status, reviewNote } = req.body;
-        if (!['approved', 'rejected', 'pending'].includes(status)) {
-            return res.status(400).json({ message: 'Invalid status' });
-        }
-
-        const normalizedReviewNote = String(reviewNote || '').trim();
-        if (status === 'rejected' && !normalizedReviewNote) {
-            return res.status(400).json({ message: 'Rejection reason is required' });
-        }
-
-        const application = await SellerApplication.findByIdAndUpdate(
-            req.params.id,
-            {
-                status,
-                reviewNote: normalizedReviewNote,
-                reviewedBy: req.user._id,
-                reviewedAt: new Date(),
-            },
-            { new: true, runValidators: true }
-        );
-
-        if (!application) {
-            return res.status(404).json({ message: 'Seller application not found' });
-        }
-
-        if (status === 'approved') {
-            await User.updateMany(
-                {
-                    $or: [
-                        { email: application.email },
-                        { phone: application.phone },
-                    ],
-                    role: { $ne: 'admin' },
-                },
-                { $set: { role: 'seller' } }
-            );
-
-            try {
-                await sendMail({
-                    to: application.email,
-                    subject: 'Your seller verification request was approved',
-                    html: `
-                        <p>Hello ${application.name},</p>
-                        <p>Your seller verification request has been approved by the admin team.</p>
-                        <p>You can now access seller features using your approved account email.</p>
-                    `,
-                });
-            } catch (mailError) {
-                console.error('Seller approval mail failed:', mailError.message);
-            }
-        }
-
-        if (status === 'rejected') {
-            try {
-                await sendMail({
-                    to: application.email,
-                    subject: 'Your seller verification request was rejected',
-                    html: `
-                        <p>Hello ${application.name},</p>
-                        <p>Your seller verification request has been reviewed and rejected by the admin team.</p>
-                        <p><strong>Reason:</strong> ${normalizedReviewNote}</p>
-                        <p>You may correct the issue and submit a new seller verification request.</p>
-                    `,
-                });
-            } catch (mailError) {
-                console.error('Seller rejection mail failed:', mailError.message);
-            }
-        }
-
-        res.json(application);
-    } catch (error) {
-        console.error('Update seller application error:', error);
-        res.status(500).json({ message: 'Server error updating seller application' });
     }
 });
 

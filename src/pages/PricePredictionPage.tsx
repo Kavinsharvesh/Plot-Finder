@@ -24,15 +24,18 @@ const PricePredictionPage = () => {
     const [formData, setFormData] = useState(initialForm);
     const [isLoading, setIsLoading] = useState(false);
     const [result, setResult] = useState<any>(null);
-    const [health, setHealth] = useState<{status: string, model_loaded?: boolean}>({status: 'checking'});
+    const [health, setHealth] = useState<{status: string, model_loaded?: boolean, message?: string, targetPort?: string}>({status: 'checking'});
 
     useEffect(() => {
         const checkHealth = async () => {
             try {
                 const res = await checkPredictionHealth();
                 setHealth(res);
-            } catch (error) {
-                setHealth({status: 'error'});
+            } catch (error: any) {
+                setHealth({
+                    status: 'error',
+                    message: error.message,
+                });
             }
         };
         checkHealth();
@@ -220,7 +223,7 @@ const PricePredictionPage = () => {
                                     {health.status === 'error' && (
                                         <div className="flex items-start gap-3 p-4 bg-red-50 text-red-700 rounded-xl text-sm">
                                             <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
-                                            <p>The AI Prediction server is currently offline. Please ensure the Python server is running on port 5002.</p>
+                                            <p>{health.message || "The AI Prediction server is currently offline."}</p>
                                         </div>
                                     )}
                                 </form>

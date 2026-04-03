@@ -113,4 +113,62 @@ router.post('/upload-profile', protect, (req, res) => {
     });
 });
 
+// GET /api/user/check-seller-eligibility — check if user is approved as seller
+router.post('/check-seller-eligibility', async (req, res) => {
+    try {
+        const { email, phone } = req.body;
+
+        if (!email || !phone) {
+            return res.status(400).json({
+                success: false,
+                message: 'Email and phone are required'
+            });
+        }
+
+        // Check if user with this email/phone exists and is a seller
+        const user = await User.findOne({
+            $or: [
+                { email: email.toLowerCase().trim() },
+                { phone: phone.trim() }
+            ]
+        }).select('email phone role isActive');
+
+        if (!user) {
+            return res.json({
+                eligible: false,
+                status: 'not_found',
+                message: 'No seller account found for this email/phone'
+            });
+        }
+
+        if (user.role !== 'seller') {
+            return res.json({
+                eligible: false,
+                status: 'not_seller',
+                message: 'User is not registered as a seller'
+            });
+        }
+
+        if (!user.isActive) {
+            return res.json({
+                eligible: false,
+                status: 'inactive',
+                reviewNote: user.removalReason || 'Account has been deactivated'
+            });
+        }
+
+        return res.json({
+            eligible: true,
+            status: 'approved',
+            message: 'Seller is approved'
+        });
+    } catch (error) {
+        console.error('Check seller eligibility error:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Server error checking seller eligibility'
+        });
+    }
+});
+
 module.exports = router;

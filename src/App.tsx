@@ -21,7 +21,6 @@ import DashboardPage from "./pages/DashboardPage";
 import ComparePage from "./pages/ComparePage";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
 import AdminReviewPage from "./pages/AdminReviewPage";
-import AdminSellerApplicationsPage from "./pages/AdminSellerApplicationsPage";
 import PricePredictionPage from "./pages/PricePredictionPage";
 
 const queryClient = new QueryClient();
@@ -31,7 +30,7 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
-      <BrowserRouter>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <ScrollToTop />
         <div className="page-content">
           <Routes>
@@ -54,7 +53,6 @@ const App = () => (
             <Route path="/compare" element={<ComparePage />} />
             <Route path="/admin" element={<AdminDashboardPage />} />
             <Route path="/admin/review" element={<AdminReviewPage />} />
-            <Route path="/admin/sellers" element={<AdminSellerApplicationsPage />} />
             <Route path="/price-prediction" element={<PricePredictionPage />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />

@@ -2,6 +2,7 @@ import os
 import json
 import numpy as np
 import pandas as pd
+from pathlib import Path
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from pymongo import MongoClient
@@ -15,11 +16,13 @@ import warnings
 app = Flask(__name__)
 CORS(app)
 
+BASE_DIR = Path(__file__).resolve().parent
 MONGO_URI = os.getenv('MONGODB_URI', 'mongodb+srv://Kavinsharvesh_app:S7vzLAVF16n466Yj@cluster0.ffcwiwf.mongodb.net/plotsfinder?retryWrites=true&w=majority&appName=Cluster0')
 DB_NAME = 'plotsfinder'
 
-MODEL_FILE = 'xgboost_model.json'
-ENCODERS_FILE = 'encoders.json'
+MODEL_FILE = BASE_DIR / 'xgboost_model.json'
+ENCODERS_FILE = BASE_DIR / 'encoders.json'
+ML_PORT = int(os.getenv('ML_PORT', os.getenv('PORT', '5002')))
 
 model = None
 encoders = {}
@@ -114,7 +117,7 @@ def train_model():
     print(f"Model Evaluation -> R² Score: {r2:.3f} | RMSE: {rmse:.2f} Lakhs")
     
     # Save model and encoders
-    model.save_model(MODEL_FILE)
+    model.save_model(str(MODEL_FILE))
     with open(ENCODERS_FILE, 'w') as f:
         json.dump(encoded_dict, f)
         
@@ -126,7 +129,7 @@ def load_local_model():
     if os.path.exists(MODEL_FILE) and os.path.exists(ENCODERS_FILE):
         try:
             model = xgb.XGBRegressor()
-            model.load_model(MODEL_FILE)
+            model.load_model(str(MODEL_FILE))
             with open(ENCODERS_FILE, 'r') as f:
                 encoders = json.load(f)
             print("Loaded existing model and encoders.")
@@ -238,4 +241,5 @@ def predict():
         }), 500
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5002)
+    print(f"Starting ML service on port {ML_PORT}")
+    app.run(host='0.0.0.0', port=ML_PORT)

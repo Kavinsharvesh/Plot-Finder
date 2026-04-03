@@ -143,6 +143,23 @@ export const checkSignupAvailability = async (data: { email: string; phone: stri
     };
 };
 
+export const checkSellerEligibility = async (data: { email: string; phone: string }) => {
+    const res = await fetch(`${API_BASE}/user/check-seller-eligibility`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const json = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(json?.message || `Failed to check seller eligibility (${res.status})`);
+    if (!json) throw new Error('Seller eligibility API returned an empty response');
+    return json as {
+        eligible: boolean;
+        status: 'approved' | 'not_found' | 'not_seller' | 'inactive' | 'pending' | 'rejected';
+        message?: string;
+        reviewNote?: string;
+    };
+};
+
 export const sendSignupOtp = async (data: { email: string; phone: string }) => {
     const res = await fetch(`${API_BASE}/auth/signup/send-otp`, {
         method: 'POST',
@@ -183,54 +200,6 @@ export const loginUser = async (data: { email: string; password: string; sellerI
     if (!json) throw new Error('Login API returned an empty response');
     storeAuth(json);
     return json;
-};
-
-export const submitSellerApplication = async (data: {
-    name: string;
-    email: string;
-    phone: string;
-    idType?: string;
-}, files: { sellerPhoto: File; governmentId: File }) => {
-    const formData = new FormData();
-    formData.append('name', data.name);
-    formData.append('email', data.email);
-    formData.append('phone', data.phone);
-    if (data.idType) formData.append('idType', data.idType);
-    formData.append('sellerPhoto', files.sellerPhoto);
-    formData.append('governmentId', files.governmentId);
-
-    const res = await fetch(`${API_BASE}/seller-applications`, {
-        method: 'POST',
-        body: formData,
-    });
-    const text = await res.text();
-    let json: any = null;
-    if (text) {
-        try {
-            json = JSON.parse(text);
-        } catch {
-            json = null;
-        }
-    }
-    if (!res.ok) {
-        throw new Error(json?.message || `Failed to submit seller verification (${res.status})`);
-    }
-    if (!json) {
-        throw new Error('Seller verification API returned an empty response');
-    }
-    return json;
-};
-
-export const checkSellerEligibility = async (params: { email: string; phone: string }) => {
-    const query = new URLSearchParams({
-        email: params.email,
-        phone: params.phone,
-    });
-    const res = await fetch(`${API_BASE}/seller-applications/check?${query.toString()}`);
-    const json = await parseJsonResponse(res);
-    if (!res.ok) throw new Error(json?.message || `Failed to check seller eligibility (${res.status})`);
-    if (!json) throw new Error('Seller eligibility API returned an empty response');
-    return json as { eligible: boolean; status: "pending" | "approved" | "rejected" | "not_found"; reviewNote?: string; applicationId?: string };
 };
 
 export const checkEmailExists = async (email: string) => {
@@ -739,7 +708,7 @@ export const createListing = async (data: {
     try {
         res = await fetch(`${API_BASE}/listings`, {
             method: 'POST',
-            headers: authHeaders(false),
+            headers: authHeadersNoContent(),
             body: formData,
         });
     } catch {
@@ -898,29 +867,6 @@ export interface AdminStats {
     properties: { total: number };
     listings: { total: number; pending: number; approved: number; rejected: number; recent: number };
     contacts: { total: number; unread: number };
-    sellerApplications?: { pending: number };
-}
-
-export interface SellerApplicationAdminItem {
-    _id: string;
-    name: string;
-    email: string;
-    phone: string;
-    idType?: string;
-    sellerPhotoUrl: string;
-    governmentIdUrl: string;
-    status: "pending" | "approved" | "rejected";
-    reviewNote?: string;
-    createdAt: string;
-    existingUserConflict?: {
-        exists: boolean;
-        sameEmail: boolean;
-        samePhone: boolean;
-        role?: "user" | "seller" | "admin";
-        name?: string;
-        email?: string;
-        phone?: string;
-    };
 }
 
 export const fetchAdminStats = async (): Promise<AdminStats> => {
@@ -1031,29 +977,78 @@ export const deleteMyListing = async (id: string) => {
     return json;
 };
 
-export const fetchAdminSellerApplications = async (
-    params: { page?: number; limit?: number; status?: string; search?: string } = {}
-) => {
+// ─── Seller Applications API ─────────────────────────────
+
+export interface SellerApplicationAdminItem {
+    _id: string;
+    name: string;
+    email: string;
+    phone: string;
+    idType: string;
+    status: 'pending' | 'approved' | 'rejected';
+    sellerPhotoUrl: string;
+    governmentIdUrl: string;
+    reviewNote?: string;
+    existingUserConflict?: {
+        exists: boolean;
+        sameEmail?: boolean;
+        samePhone?: boolean;
+        role?: string;
+    };
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface SellerApplicationResponse {
+    data: SellerApplicationAdminItem[];
+    total: number;
+    page: number;
+    totalPages: number;
+}
+
+export const fetchAdminSellerApplications = async (params: { page?: number; limit?: number; status?: string; search?: string } = {}) => {
     const searchParams = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
         if (value !== undefined && value !== '') searchParams.set(key, String(value));
     });
-    const res = await fetch(`${API_BASE}/admin/seller-applications?${searchParams.toString()}`, { headers: authHeaders() });
+    const res = await fetch(`${API_BASE}/seller-applications?${searchParams.toString()}`, { headers: authHeaders() });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch seller applications');
+    return json as SellerApplicationResponse;
+};
+
+export const createSellerApplication = async (data: {
+    name: string;
+    email: string;
+    phone: string;
+    idType?: string;
+    sellerPhotoUrl: string;
+    governmentIdUrl: string;
+}) => {
+    const res = await fetch(`${API_BASE}/seller-applications`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json?.message || 'Failed to create seller application');
     return json;
 };
 
-export const updateAdminSellerApplicationStatus = async (
-    id: string,
-    data: { status: "pending" | "approved" | "rejected"; reviewNote?: string }
-) => {
-    const res = await fetch(`${API_BASE}/admin/seller-applications/${id}/status`, {
+export const updateAdminSellerApplicationStatus = async (id: string, data: { status: 'approved' | 'rejected'; reviewNote?: string }) => {
+    const res = await fetch(`${API_BASE}/seller-applications/${id}/status`, {
         method: 'PUT',
         headers: authHeaders(),
         body: JSON.stringify(data),
     });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Failed to update seller application');
+    if (!res.ok) throw new Error(json?.message || 'Failed to update seller application status');
     return json;
+};
+
+export const fetchAdminSellerApplication = async (id: string) => {
+    const res = await fetch(`${API_BASE}/seller-applications/${id}`, { headers: authHeaders() });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json?.message || 'Failed to fetch seller application');
+    return json as SellerApplicationAdminItem;
 };

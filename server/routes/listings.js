@@ -1,7 +1,7 @@
 const express = require('express');
 const Listing = require('../models/Listing');
 const User = require('../models/User');
-const { protect, admin } = require('../middleware/auth');
+const { protect, optionalProtect, admin } = require('../middleware/auth');
 const { paginate } = require('../utils/pagination');
 const uploadListingFiles = require('../middleware/uploadListingFiles');
 const geocodeAddress = require('../utils/geocodeAddress');
@@ -107,7 +107,7 @@ router.get('/my-listings', protect, async (req, res) => {
 // POST /api/listings - create a new sell listing
 router.post(
     '/',
-    protect,
+    optionalProtect,
     uploadListingFiles.fields([
         { name: 'coverPhoto', maxCount: 1 },
         { name: 'photos', maxCount: 10 },
@@ -115,10 +115,6 @@ router.post(
     ]),
     async (req, res) => {
         try {
-            if (req.user.role !== 'seller' && req.user.role !== 'admin') {
-                return res.status(403).json({ message: 'Only approved seller accounts can submit plot listings.' });
-            }
-
             const files = req.files || {};
             const coverPhoto = Array.isArray(files.coverPhoto) ? files.coverPhoto[0] : null;
             const galleryPhotos = Array.isArray(files.photos)
@@ -168,10 +164,6 @@ router.post(
             const normalizedSellerEmail = normalizeEmail(sellerEmail);
             if (!normalizedSellerEmail || !EMAIL_REGEX.test(normalizedSellerEmail)) {
                 return res.status(400).json({ message: 'Seller email is required and must be valid' });
-            }
-
-            if (normalizedSellerEmail !== req.user.email && req.user.role !== 'admin') {
-                return res.status(403).json({ message: 'Seller email must match your logged-in account email' });
             }
 
             const normalizedSizeSqft = Number(sizeSqft);
@@ -239,7 +231,7 @@ router.post(
                 sellerName,
                 sellerPhone,
                 sellerEmail: normalizedSellerEmail,
-                userId: req.user._id,
+                userId: req.user?._id,
                 status: 'pending',
             });
 

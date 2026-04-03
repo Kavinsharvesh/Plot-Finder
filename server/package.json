@@ -6,6 +6,7 @@
     "scripts": {
     "start": "node index.js",
     "dev": "node index.js",
+    "ml:start": "python ml/predict.py",
     "seed": "node seed.js",
     "seed:marketplace": "node seed-marketplace.js"
     },

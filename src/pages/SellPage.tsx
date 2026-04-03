@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, CheckCircle, FileText, Loader2, MapPin, ShieldCheck, X as XIcon } from "lucide-react";
+import { ArrowRight, CheckCircle, FileText, Loader2, MapPin, User, X as XIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -13,22 +13,20 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import {
   checkEmailExists,
-  checkSellerEligibility,
   createListing,
   deleteMyListing,
   fetchListingById,
   fetchMyListings,
   getStoredUser,
   isAuthenticated,
-  submitSellerApplication,
   updateMyListing,
 } from "@/lib/api";
 import { tamilNaduDistricts } from "@/data/tnMarketplace";
 
 const steps = [
-  { icon: ShieldCheck, title: "Verify Seller", description: "Submit your seller documents for admin approval." },
-  { icon: FileText, title: "Add Plot", description: "Approved seller accounts can submit full plot details." },
-  { icon: CheckCircle, title: "Review & Publish", description: "Listings are reviewed by admin before going live." },
+  { icon: User, title: "Add Seller Details", description: "Enter your name, phone number, and email to begin." },
+  { icon: FileText, title: "Add Plot Details", description: "Fill in your plot information and upload documents." },
+  { icon: CheckCircle, title: "Submit Listing", description: "Your plot listing is sent for admin review after submission." },
 ];
 
 const plotTypeOptions = [
@@ -71,8 +69,6 @@ interface ListingItem {
   createdAt: string;
 }
 
-type SellerAccessStatus = "idle" | "not_found" | "pending" | "approved" | "rejected";
-
 const buildInitialForm = (): FormState => {
   const user = getStoredUser();
   return {
@@ -96,8 +92,7 @@ const buildInitialForm = (): FormState => {
 
 const SellPage = () => {
   const loggedIn = isAuthenticated();
-  const user = getStoredUser();
-  const canManageListings = loggedIn && (user?.role === "seller" || user?.role === "admin");
+  const canManageListings = loggedIn;
   const { toast } = useToast();
   const [sellerView, setSellerView] = useState<"add" | "manage">("add");
   const [editingListingId, setEditingListingId] = useState<string | null>(null);
@@ -108,19 +103,6 @@ const SellPage = () => {
   const [coverPhoto, setCoverPhoto] = useState<File | null>(null);
   const [plotPhotos, setPlotPhotos] = useState<File[]>([]);
   const [approvalDocument, setApprovalDocument] = useState<File | null>(null);
-  const [sellerRequest, setSellerRequest] = useState({
-    name: user?.name || "",
-    email: user?.email || "",
-    phone: user?.phone || "",
-    idType: "Government ID",
-  });
-  const [sellerPhoto, setSellerPhoto] = useState<File | null>(null);
-  const [governmentId, setGovernmentId] = useState<File | null>(null);
-  const [isSubmittingSellerRequest, setIsSubmittingSellerRequest] = useState(false);
-  const [sellerAccessStatus, setSellerAccessStatus] = useState<SellerAccessStatus>("idle");
-  const [sellerReviewNote, setSellerReviewNote] = useState("");
-  const [sellerRequestEmailExists, setSellerRequestEmailExists] = useState<boolean | null>(null);
-  const [sellerRequestEmailHint, setSellerRequestEmailHint] = useState("");
   const [listingEmailExists, setListingEmailExists] = useState<boolean | null>(null);
   const [listingEmailHint, setListingEmailHint] = useState("");
 
@@ -156,50 +138,6 @@ const SellPage = () => {
   useEffect(() => {
     void loadMyListings();
   }, [canManageListings]);
-
-  useEffect(() => {
-    setSellerRequest((prev) => ({
-      ...prev,
-      name: user?.name || prev.name,
-      email: user?.email || prev.email,
-      phone: user?.phone || prev.phone,
-    }));
-  }, [user?.email, user?.name, user?.phone]);
-
-  useEffect(() => {
-    if (canManageListings) {
-      setSellerAccessStatus("approved");
-      setSellerReviewNote("");
-      return;
-    }
-
-    const email = sellerRequest.email.trim();
-    const phone = sellerRequest.phone.trim();
-    if (!email || !phone) {
-      setSellerAccessStatus("idle");
-      setSellerReviewNote("");
-      return;
-    }
-
-    let active = true;
-    const loadSellerStatus = async () => {
-      try {
-        const result = await checkSellerEligibility({ email, phone });
-        if (!active) return;
-        setSellerAccessStatus(result.status || "not_found");
-        setSellerReviewNote(result.reviewNote || "");
-      } catch {
-        if (!active) return;
-        setSellerAccessStatus("idle");
-        setSellerReviewNote("");
-      }
-    };
-
-    void loadSellerStatus();
-    return () => {
-      active = false;
-    };
-  }, [canManageListings, sellerRequest.email, sellerRequest.phone]);
 
   const resetForm = () => {
     setEditingListingId(null);
@@ -252,15 +190,6 @@ const SellPage = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!canManageListings) {
-      toast({
-        title: "Seller approval required",
-        description: "Complete seller verification and login with an approved seller account before submitting listings.",
-        variant: "destructive",
-      });
-      return;
-    }
 
     const required = [
       formData.title,
@@ -336,85 +265,23 @@ const SellPage = () => {
         await updateMyListing(editingListingId, payload);
         toast({ title: "Listing Updated", description: "Your plot details were updated." });
       } else {
-        const result = await createListing(payload, {
+        await createListing(payload, {
           coverPhoto: coverPhoto!,
           photos: plotPhotos,
           approvalDocument: approvalDocument!,
         });
-        toast({ title: "Listing Submitted", description: result.message || "Your listing is now awaiting admin approval." });
+        toast({ title: "Listing Submitted", description: "Your plot listing was sent for admin review." });
       }
       resetForm();
-      await loadMyListings();
+      if (canManageListings) {
+        await loadMyListings();
+      }
     } catch (error: any) {
       toast({ title: "Submission Failed", description: error.message, variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
   };
-
-  const handleSellerRequestSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!sellerRequest.name.trim() || !sellerRequest.email.trim() || !sellerRequest.phone.trim()) {
-      toast({ title: "Missing details", description: "Enter your name, email, and phone number.", variant: "destructive" });
-      return;
-    }
-
-    if (!sellerPhoto || !governmentId) {
-      toast({ title: "Documents required", description: "Upload your seller photo and government ID.", variant: "destructive" });
-      return;
-    }
-
-    if (sellerRequestEmailExists === false) {
-      toast({ title: "Mail does not exist", description: "Please create a user account first, then request seller approval.", variant: "destructive" });
-      return;
-    }
-
-    setIsSubmittingSellerRequest(true);
-    try {
-      const result = await submitSellerApplication(
-        {
-          name: sellerRequest.name.trim(),
-          email: sellerRequest.email.trim(),
-          phone: sellerRequest.phone.trim(),
-          idType: sellerRequest.idType.trim(),
-        },
-        { sellerPhoto, governmentId }
-      );
-      setSellerAccessStatus("pending");
-      setSellerReviewNote("");
-      setSellerPhoto(null);
-      setGovernmentId(null);
-      toast({
-        title: "Seller verification submitted",
-        description: result?.message || "Your request has been sent to admin for approval.",
-      });
-    } catch (error: any) {
-      toast({ title: "Verification failed", description: error.message, variant: "destructive" });
-    } finally {
-      setIsSubmittingSellerRequest(false);
-    }
-  };
-
-  const sellerStatusTone =
-    sellerAccessStatus === "approved"
-      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-      : sellerAccessStatus === "pending"
-      ? "border-amber-200 bg-amber-50 text-amber-700"
-      : sellerAccessStatus === "rejected"
-      ? "border-red-200 bg-red-50 text-red-700"
-      : "border-slate-200 bg-slate-50 text-slate-700";
-
-  const sellerStatusLabel =
-    sellerAccessStatus === "approved"
-      ? "Seller approved"
-      : sellerAccessStatus === "pending"
-      ? "Approval pending"
-      : sellerAccessStatus === "rejected"
-      ? "Verification rejected"
-      : sellerAccessStatus === "not_found"
-      ? "No verification on file"
-      : "Seller verification";
 
   const validateExistingEmail = async (
     email: string,
@@ -446,10 +313,10 @@ const SellPage = () => {
         <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center max-w-3xl mx-auto">
             <h1 className="text-4xl md:text-5xl font-bold text-white mb-4">
-              Sell With <span className="text-accent">Verified Access</span>
+              Sell Your <span className="text-accent">Plot</span>
             </h1>
             <p className="text-white/80 text-lg mb-8">
-              Restore the professional seller flow: verify identity, wait for admin approval, then publish listings through a trusted seller workspace.
+              List your property for sale by filling in your seller details, plot details, and approval documents.
             </p>
           </motion.div>
 
@@ -475,128 +342,11 @@ const SellPage = () => {
       <section className="py-16">
         <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
           <div className="max-w-5xl mx-auto space-y-8">
-            {!canManageListings && (
-              <Card className="shadow-xl">
-                <CardHeader>
-                  <CardTitle className="text-2xl">Seller Access & Approval</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className={`inline-flex rounded-full border px-3 py-1 text-sm font-medium ${sellerStatusTone}`}>
-                    {sellerStatusLabel}
-                  </div>
-                  <p className="text-muted-foreground">
-                    Only seller accounts need admin approval to submit and manage plot listings. Buyer login does not require admin approval.
-                  </p>
-                  {sellerAccessStatus === "pending" && (
-                    <p className="text-sm text-amber-700">
-                      Your seller request is under admin review. We’ll unlock seller access after approval.
-                    </p>
-                  )}
-                  {sellerAccessStatus === "approved" && (
-                    <p className="text-sm text-emerald-700">
-                      Seller approval is available for this email and phone. Continue with seller signup or seller login to access the seller workspace.
-                    </p>
-                  )}
-                  {sellerAccessStatus === "rejected" && (
-                    <p className="text-sm text-red-700">
-                      Your seller verification was rejected{sellerReviewNote ? `: ${sellerReviewNote}` : "."}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-3">
-                    <Button asChild>
-                      <Link to="/login?redirect=%2Fsell&intent=seller-login">Seller Login</Link>
-                    </Button>
-                    <Button asChild variant="outline">
-                      <Link to="/login?redirect=%2Fsell&intent=seller-signup">Seller Signup</Link>
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {!canManageListings && (
-              <Card className="shadow-xl">
-                <CardHeader>
-                  <CardTitle className="text-2xl">Request Seller Approval</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <form onSubmit={handleSellerRequestSubmit} className="space-y-4">
-                    <div className="grid md:grid-cols-2 gap-4">
-                      <Input
-                        placeholder="Full name *"
-                        value={sellerRequest.name}
-                        onChange={(e) => setSellerRequest((prev) => ({ ...prev, name: e.target.value }))}
-                        disabled={isSubmittingSellerRequest}
-                      />
-                      <Input
-                        placeholder="Email address *"
-                        type="email"
-                        value={sellerRequest.email}
-                        onChange={(e) => setSellerRequest((prev) => ({ ...prev, email: e.target.value }))}
-                        onBlur={() => void validateExistingEmail(sellerRequest.email, setSellerRequestEmailExists, setSellerRequestEmailHint)}
-                        disabled={isSubmittingSellerRequest}
-                      />
-                      <div className="md:col-span-2">
-                        {sellerRequestEmailHint && (
-                          <p className={`text-sm ${sellerRequestEmailExists === false ? "text-red-600" : "text-muted-foreground"}`}>
-                            {sellerRequestEmailHint}
-                          </p>
-                        )}
-                      </div>
-                      <Input
-                        placeholder="Phone number *"
-                        value={sellerRequest.phone}
-                        onChange={(e) => setSellerRequest((prev) => ({ ...prev, phone: e.target.value }))}
-                        disabled={isSubmittingSellerRequest}
-                      />
-                      <Input
-                        placeholder="ID type"
-                        value={sellerRequest.idType}
-                        onChange={(e) => setSellerRequest((prev) => ({ ...prev, idType: e.target.value }))}
-                        disabled={isSubmittingSellerRequest}
-                      />
-                      <div className="md:col-span-2">
-                        <label className="block text-sm font-medium mb-2">Seller photo *</label>
-                        <Input
-                          type="file"
-                          accept="image/png,image/jpeg,image/jpg,image/webp"
-                          onChange={(e) => setSellerPhoto(e.target.files?.[0] || null)}
-                          disabled={isSubmittingSellerRequest}
-                        />
-                      </div>
-                      <div className="md:col-span-2">
-                        <label className="block text-sm font-medium mb-2">Government ID *</label>
-                        <Input
-                          type="file"
-                          accept="image/png,image/jpeg,image/jpg,image/webp,application/pdf"
-                          onChange={(e) => setGovernmentId(e.target.files?.[0] || null)}
-                          disabled={isSubmittingSellerRequest}
-                        />
-                      </div>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Admin will review your identity documents before enabling seller signup and listing access.
-                    </p>
-                    <Button type="submit" className="w-full btn-gold text-lg py-6" disabled={isSubmittingSellerRequest}>
-                      {isSubmittingSellerRequest ? (
-                        <>
-                          <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                          Sending Request...
-                        </>
-                      ) : (
-                        "Submit Seller Verification"
-                      )}
-                    </Button>
-                  </form>
-                </CardContent>
-              </Card>
-            )}
-
-            {canManageListings && (
+            {loggedIn && (
               <div className="flex justify-between items-center flex-wrap gap-3">
                 <div>
-                  <h2 className="text-2xl font-bold">Your Plot Workspace</h2>
-                  <p className="text-muted-foreground">Submit new listings for admin review or manage your seller inventory.</p>
+                  <h2 className="text-2xl font-bold">Your Plot Listings</h2>
+                  <p className="text-muted-foreground">Create new listings or manage your existing ones.</p>
                 </div>
                 <div className="flex gap-2">
                   <Button type="button" variant={sellerView === "add" ? "default" : "outline"} onClick={() => setSellerView("add")}>
@@ -609,7 +359,25 @@ const SellPage = () => {
               </div>
             )}
 
-            {canManageListings && sellerView === "add" && (
+            {!loggedIn && (
+              <Card className="shadow-xl">
+                <CardHeader>
+                  <CardTitle className="text-2xl">Submit Your Plot</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-muted-foreground">
+                    You can submit a new listing without logging in. Login is only needed later if you want to manage your own listings from this page.
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    <Button asChild variant="outline">
+                      <Link to="/login?redirect=%2Fsell">Login To Manage Listings</Link>
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {(!loggedIn || sellerView === "add") && (
               <Card className="shadow-xl">
                 <CardHeader>
                   <CardTitle className="text-2xl">{editingListingId ? "Edit Plot Listing" : "Add Plot Listing"}</CardTitle>
@@ -724,7 +492,7 @@ const SellPage = () => {
                     )}
 
                     <Button type="submit" className="w-full btn-gold text-lg py-6" disabled={isLoading}>
-                      {isLoading ? <><Loader2 className="w-5 h-5 mr-2 animate-spin" />{editingListingId ? "Updating Listing..." : "Submitting Listing..."}</> : editingListingId ? "Update Plot Listing" : "Submit For Admin Approval"}
+                      {isLoading ? <><Loader2 className="w-5 h-5 mr-2 animate-spin" />{editingListingId ? "Updating Listing..." : "Publishing Listing..."}</> : editingListingId ? "Update Plot Listing" : "Publish Plot Listing"}
                     </Button>
                     {editingListingId && <Button type="button" variant="outline" className="w-full" onClick={resetForm}>Cancel Edit</Button>}
                   </form>
@@ -732,7 +500,7 @@ const SellPage = () => {
               </Card>
             )}
 
-            {canManageListings && sellerView === "manage" && (
+            {loggedIn && sellerView === "manage" && (
               <Card>
                 <CardHeader>
                   <CardTitle className="text-xl">Your Submitted Listings</CardTitle>

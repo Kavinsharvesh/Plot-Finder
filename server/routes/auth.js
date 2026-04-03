@@ -1,7 +1,6 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-const SellerApplication = require('../models/SellerApplication');
 const SignupOtp = require('../models/SignupOtp');
 const { protect } = require('../middleware/auth');
 const { sendPhoneOtp } = require('../utils/sms');
@@ -15,16 +14,6 @@ const normalizePhone = (value) => String(value || '').replace(/\D/g, '').replace
 const isValidEmail = (email) => /^\S+@\S+\.\S+$/.test(email);
 const isValidPhone = (phone) => /^\d{10}$/.test(phone);
 const hashOtp = (value) => require('crypto').createHash('sha256').update(String(value)).digest('hex');
-
-const getApprovedSellerApplication = async ({ email, phone }) => {
-    if (!email || !phone) return null;
-
-    return SellerApplication.findOne({
-        email,
-        phone,
-        status: 'approved',
-    }).sort({ createdAt: -1 });
-};
 
 const getExistingSignupConflict = async ({ email, phone }) => {
     const [emailUser, phoneUser] = await Promise.all([
@@ -228,7 +217,7 @@ router.post('/signup/verify-otp', async (req, res) => {
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
     try {
-        const { name, email, phone, password, sellerIntent } = req.body;
+        const { name, email, phone, password } = req.body;
         const normalizedEmail = normalizeEmail(email);
         const normalizedPhone = normalizePhone(phone);
 
@@ -253,39 +242,7 @@ router.post('/register', async (req, res) => {
             return res.status(conflict.status).json({ message: conflict.message });
         }
 
-        let verifiedOtp = null;
-        if (!sellerIntent) {
-            verifiedOtp = await SignupOtp.findOne({
-                email: normalizedEmail,
-                phone: normalizedPhone,
-                purpose: 'signup',
-                verifiedAt: { $ne: null },
-                expiresAt: { $gt: new Date() },
-            });
-
-            if (!verifiedOtp) {
-                return res.status(400).json({ message: 'Please verify your phone number with OTP before signup' });
-            }
-        }
-
-        let role = 'user';
-        if (sellerIntent) {
-            const approvedSellerApplication = await getApprovedSellerApplication({
-                email: normalizedEmail,
-                phone: normalizedPhone,
-            });
-
-            if (!approvedSellerApplication) {
-                return res.status(403).json({ message: 'Seller signup requires admin-approved verification.' });
-            }
-
-            role = 'seller';
-        }
-
-        const user = await User.create({ name, email: normalizedEmail, phone: normalizedPhone, password, role });
-        if (verifiedOtp) {
-            await SignupOtp.deleteOne({ _id: verifiedOtp._id });
-        }
+        const user = await User.create({ name, email: normalizedEmail, phone: normalizedPhone, password, role: 'user' });
 
         res.status(201).json({
             _id: user._id,
@@ -310,7 +267,7 @@ router.post('/register', async (req, res) => {
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
     try {
-        const { email, password, sellerIntent } = req.body;
+        const { email, password } = req.body;
         const normalizedEmail = String(email || '').trim().toLowerCase();
 
         // Find user by email
@@ -331,10 +288,6 @@ router.post('/login', async (req, res) => {
         const isMatch = await user.comparePassword(password);
         if (!isMatch) {
             return res.status(401).json({ message: 'Invalid email or password' });
-        }
-
-        if (sellerIntent && user.role !== 'seller' && user.role !== 'admin') {
-            return res.status(403).json({ message: 'Only admin-approved seller accounts can use seller login.' });
         }
 
         // Update last login
