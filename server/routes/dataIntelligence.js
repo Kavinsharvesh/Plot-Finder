@@ -3,6 +3,14 @@ const Listing = require('../models/Listing');
 
 const router = express.Router();
 
+const normalizeApprovalType = (value) => {
+    const normalized = String(value || '').trim().toLowerCase();
+    if (!normalized) return '';
+    if (normalized === 'dtcp' || normalized === 'dtcp approved') return 'DTCP Approved';
+    if (normalized === 'cmda' || normalized === 'cmda approved') return 'CMDA Approved';
+    return String(value).trim();
+};
+
 // GET /api/data-intelligence — analytics generated from live plot listings
 router.get('/', async (req, res) => {
     try {
@@ -143,6 +151,17 @@ router.get('/', async (req, res) => {
         const averagePrice = priceStats.avg;
         const averageAreaSize = areaStats.avg;
         const highestPricePlot = highestPriceAgg[0] || null;
+        const approvalDistribution = Object.values(
+            approvalAgg.reduce((acc, row) => {
+                const label = normalizeApprovalType(row._id);
+                if (!label) return acc;
+                if (!acc[label]) {
+                    acc[label] = { label, count: 0 };
+                }
+                acc[label].count += row.count || 0;
+                return acc;
+            }, {})
+        );
 
         res.json({
             status: 'ok',
@@ -156,7 +175,7 @@ router.get('/', async (req, res) => {
             priceStats,
             areaStats,
             facingDistribution: facingAgg.map(row => ({ label: row._id, count: row.count })),
-            approvalDistribution: approvalAgg.map(row => ({ label: row._id, count: row.count })),
+            approvalDistribution,
             featureInsights: featureAgg.map(row => ({ label: row._id, count: row.count })),
             districtComparison: districtComparisonAgg.map(row => ({
                 district: row._id,

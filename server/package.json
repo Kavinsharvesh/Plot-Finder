@@ -8,7 +8,8 @@
     "dev": "node index.js",
     "ml:start": "python ml/predict.py",
     "seed": "node seed.js",
-    "seed:marketplace": "node seed-marketplace.js"
+    "seed:marketplace": "node seed-marketplace.js",
+    "listings:migrate-media": "node scripts/migrate-listing-media.js"
     },
     "dependencies": {
         "apify-client": "^2.22.2",

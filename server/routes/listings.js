@@ -6,11 +6,16 @@ const { paginate } = require('../utils/pagination');
 const uploadListingFiles = require('../middleware/uploadListingFiles');
 const geocodeAddress = require('../utils/geocodeAddress');
 const { createEmptyProximityResult, fetchNearbyPlaces } = require('../services/proximitySearch');
+const {
+    buildListingMediaPayload,
+    destroyListingAssets,
+    ensureListingMediaConfigured,
+    uploadIncomingListingFile,
+} = require('../services/listingMedia');
 const { sendMail } = require('../utils/mailer');
+const { normalizeEmail, isValidEmail } = require('../utils/email');
 
 const router = express.Router();
-const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
-
 const parseMaybeNumber = (value) => {
     if (value === undefined || value === null || value === '') return undefined;
     const num = Number(value);
@@ -45,16 +50,56 @@ const parseAmenities = (raw) => {
     return [];
 };
 
-const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
+const isValidPhone = (phone) => /^\d{10}$/.test(phone);
 const MIN_PUBLIC_PRICE_LAKHS = 1;
 const MIN_PUBLIC_AREA_SQFT = 300;
+
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const normalizeApprovalType = (value) => {
+    const normalized = String(value || '').trim().toLowerCase();
+    if (!normalized) return '';
+    if (normalized === 'dtcp' || normalized === 'dtcp approved') return 'DTCP Approved';
+    if (normalized === 'cmda' || normalized === 'cmda approved') return 'CMDA Approved';
+    return String(value).trim();
+};
+
+const isAllowedApprovalType = (value) =>
+    value === 'DTCP Approved' || value === 'CMDA Approved';
+
+const buildApprovalTypeMatchers = (values = []) =>
+    values
+        .map(normalizeApprovalType)
+        .filter(Boolean)
+        .flatMap((item) => {
+            if (item === 'DTCP Approved') return [/^dtcp$/i, /^dtcp approved$/i];
+            if (item === 'CMDA Approved') return [/^cmda$/i, /^cmda approved$/i];
+            return [new RegExp(`^${escapeRegex(item)}$`, 'i')];
+        });
+
+const normalizeListingApprovalType = (listing) => {
+    if (!listing) return listing;
+    if (typeof listing.toObject === 'function') {
+        const normalized = listing.toObject();
+        normalized.approvalType = normalizeApprovalType(normalized.approvalType);
+        return normalized;
+    }
+    return {
+        ...listing,
+        approvalType: normalizeApprovalType(listing.approvalType),
+    };
+};
 
 const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 
 const isValidCoordinate = (value, min, max) => isFiniteNumber(value) && value >= min && value <= max;
 
+const ACTIVE_LISTING_FILTER = { isDeleted: { $ne: true } };
+const DELETED_LISTING_FILTER = { isDeleted: true };
+
 const buildPublicListingFilter = (baseFilter = {}) => ({
     ...baseFilter,
+    ...ACTIVE_LISTING_FILTER,
     status: 'approved',
     priceLakhs: { $gte: MIN_PUBLIC_PRICE_LAKHS },
     sizeSqft: { $gte: MIN_PUBLIC_AREA_SQFT },
@@ -64,6 +109,7 @@ const buildPublicListingFilter = (baseFilter = {}) => ({
 
 const isPublicListingSafe = (listing) =>
     listing &&
+    listing.isDeleted !== true &&
     listing.status === 'approved' &&
     isFiniteNumber(listing.priceLakhs) &&
     listing.priceLakhs >= MIN_PUBLIC_PRICE_LAKHS &&
@@ -76,11 +122,11 @@ const isPublicListingSafe = (listing) =>
 router.get('/stats', async (req, res) => {
     try {
         const [total, approved, pending, rejected, districts] = await Promise.all([
-            Listing.countDocuments(),
-            Listing.countDocuments({ status: 'approved' }),
-            Listing.countDocuments({ status: 'pending' }),
-            Listing.countDocuments({ status: 'rejected' }),
-            Listing.distinct('district'),
+            Listing.countDocuments(ACTIVE_LISTING_FILTER),
+            Listing.countDocuments({ ...ACTIVE_LISTING_FILTER, status: 'approved' }),
+            Listing.countDocuments({ ...ACTIVE_LISTING_FILTER, status: 'pending' }),
+            Listing.countDocuments({ ...ACTIVE_LISTING_FILTER, status: 'rejected' }),
+            Listing.distinct('district', ACTIVE_LISTING_FILTER),
         ]);
 
         res.json({ total, approved, pending, rejected, districts: districts.length });
@@ -93,11 +139,11 @@ router.get('/stats', async (req, res) => {
 // GET /api/listings/my-listings - get user's own listings (protected)
 router.get('/my-listings', protect, async (req, res) => {
     try {
-        const listings = await Listing.find({ userId: req.user._id })
+        const listings = await Listing.find({ userId: req.user._id, ...ACTIVE_LISTING_FILTER })
             .populate('userId', 'name email phone')
             .sort({ createdAt: -1 });
 
-        res.json(listings);
+        res.json(listings.map(normalizeListingApprovalType));
     } catch (error) {
         console.error('Fetch my listings error:', error);
         res.status(500).json({ message: 'Server error fetching listings' });
@@ -114,15 +160,13 @@ router.post(
         { name: 'approvalDocument', maxCount: 1 },
     ]),
     async (req, res) => {
+        const uploadedAssets = [];
+
         try {
             const files = req.files || {};
             const coverPhoto = Array.isArray(files.coverPhoto) ? files.coverPhoto[0] : null;
-            const galleryPhotos = Array.isArray(files.photos)
-                ? files.photos.map((file) => `/uploads/listings/${file.filename}`)
-                : [];
+            const galleryPhotos = Array.isArray(files.photos) ? files.photos : [];
             const approvalDocument = Array.isArray(files.approvalDocument) ? files.approvalDocument[0] : null;
-            const coverPhotoUrl = coverPhoto ? `/uploads/listings/${coverPhoto.filename}` : '';
-            const allPhotos = [coverPhotoUrl, ...galleryPhotos].filter(Boolean);
 
             if (!coverPhoto) {
                 return res.status(400).json({ message: 'A main cover photo is required' });
@@ -137,7 +181,6 @@ router.post(
                 location,
                 latitude,
                 longitude,
-                imageUrl,
                 locality,
                 postalCode,
                 district,
@@ -150,6 +193,7 @@ router.post(
                 isNegotiable,
                 facing,
                 approvalType,
+                approval,
                 ownershipType,
                 roadWidthFt,
                 possessionStatus,
@@ -162,18 +206,27 @@ router.post(
             } = req.body;
 
             const normalizedSellerEmail = normalizeEmail(sellerEmail);
-            if (!normalizedSellerEmail || !EMAIL_REGEX.test(normalizedSellerEmail)) {
-                return res.status(400).json({ message: 'Seller email is required and must be valid' });
+            const normalizedSellerPhone = String(sellerPhone || '').replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
+            if (!normalizedSellerEmail || !isValidEmail(normalizedSellerEmail)) {
+                return res.status(400).json({ message: 'Seller email is required and must be a valid email address' });
+            }
+            if (!normalizedSellerPhone || !isValidPhone(normalizedSellerPhone)) {
+                return res.status(400).json({ message: 'Seller phone must be a valid 10-digit number' });
             }
 
             const normalizedSizeSqft = Number(sizeSqft);
             const normalizedPriceLakhs = Number(priceLakhs);
+            const normalizedApprovalType = normalizeApprovalType(approval || approvalType);
+            if (!isAllowedApprovalType(normalizedApprovalType)) {
+                return res.status(400).json({ message: 'Approval type is required and must be DTCP Approved or CMDA Approved' });
+            }
             const duplicate = await Listing.findOne({
+                ...ACTIVE_LISTING_FILTER,
                 district,
                 sizeSqft: normalizedSizeSqft,
                 priceLakhs: normalizedPriceLakhs,
                 facing,
-                approvalType,
+                approvalType: { $in: buildApprovalTypeMatchers([normalizedApprovalType]) },
             });
             if (duplicate) {
                 return res.status(409).json({ message: 'Duplicate plot listing detected.' });
@@ -201,15 +254,42 @@ router.post(
                 });
             }
 
+            ensureListingMediaConfigured();
+
+            const listingMediaId = `listing-${req.user?._id || normalizedSellerPhone}-${Date.now()}`;
+            uploadedAssets.push(
+                await uploadIncomingListingFile(coverPhoto, {
+                    field: 'coverPhoto',
+                    listingId: listingMediaId,
+                    order: 0,
+                })
+            );
+
+            for (const [index, photo] of galleryPhotos.entries()) {
+                uploadedAssets.push(
+                    await uploadIncomingListingFile(photo, {
+                        field: 'galleryPhoto',
+                        listingId: listingMediaId,
+                        order: index + 1,
+                    })
+                );
+            }
+
+            uploadedAssets.push(
+                await uploadIncomingListingFile(approvalDocument, {
+                    field: 'approvalDocument',
+                    listingId: listingMediaId,
+                    order: 0,
+                })
+            );
+
+            const listingMedia = buildListingMediaPayload(uploadedAssets);
             const listing = await Listing.create({
                 title,
                 location,
                 latitude: resolvedLatitude,
                 longitude: resolvedLongitude,
-                imageUrl: coverPhotoUrl || imageUrl,
-                photos: allPhotos,
-                images: allPhotos,
-                approvalDocumentUrl: `/uploads/listings/${approvalDocument.filename}`,
+                ...listingMedia,
                 locality,
                 postalCode,
                 district,
@@ -221,7 +301,8 @@ router.post(
                 priceLakhs: Number(priceLakhs),
                 isNegotiable: isNegotiable === true || isNegotiable === 'true',
                 facing,
-                approvalType,
+                approvalType: normalizedApprovalType,
+                approval: normalizedApprovalType,
                 ownershipType,
                 roadWidthFt: parseMaybeNumber(roadWidthFt),
                 possessionStatus,
@@ -229,7 +310,7 @@ router.post(
                 amenities: parseAmenities(amenities),
                 description,
                 sellerName,
-                sellerPhone,
+                sellerPhone: normalizedSellerPhone,
                 sellerEmail: normalizedSellerEmail,
                 userId: req.user?._id,
                 status: 'pending',
@@ -240,6 +321,7 @@ router.post(
                 listing,
             });
         } catch (error) {
+            await destroyListingAssets(uploadedAssets);
             console.error('Create listing error:', error);
             if (error.name === 'ValidationError') {
                 const messages = Object.values(error.errors).map((e) => e.message);
@@ -247,6 +329,12 @@ router.post(
             }
             if (error.message && (error.message.includes('Only JPG') || error.message.includes('PDF'))) {
                 return res.status(400).json({ message: error.message });
+            }
+            if (error.statusCode) {
+                return res.status(error.statusCode).json({ message: error.message });
+            }
+            if (error.message && (error.message.includes('Cloud upload') || error.message.includes('cloud storage'))) {
+                return res.status(500).json({ message: error.message });
             }
             if (error.code === 11000) {
                 return res.status(409).json({ message: 'This plot already exists in the system.' });
@@ -271,6 +359,7 @@ router.get('/', async (req, res) => {
             minArea,
             maxArea,
             approvalType,
+            approval,
             facing,
             possessionStatus,
             locality,
@@ -315,9 +404,9 @@ router.get('/', async (req, res) => {
             };
         }
 
-        const approvalTypes = parseCsvList(approvalType);
+        const approvalTypes = parseCsvList(approvalType || approval);
         if (approvalTypes.length > 0) {
-            filter.approvalType = { $in: approvalTypes.map((item) => new RegExp(`^${item}$`, 'i')) };
+            filter.approvalType = { $in: buildApprovalTypeMatchers(approvalTypes) };
         }
 
         const facings = parseCsvList(facing);
@@ -370,6 +459,7 @@ router.get('/', async (req, res) => {
             populate: { path: 'userId', select: 'name email phone' },
         });
 
+        result.data = Array.isArray(result.data) ? result.data.map(normalizeListingApprovalType) : [];
         res.json(result);
     } catch (error) {
         console.error('Fetch listings error:', error);
@@ -441,7 +531,7 @@ router.get('/:id', async (req, res) => {
             return res.status(404).json({ message: 'Listing not found' });
         }
 
-        res.json(listing);
+        res.json(normalizeListingApprovalType(listing));
     } catch (error) {
         console.error('Fetch listing error:', error);
         if (error.name === 'CastError') {
@@ -466,8 +556,8 @@ router.put('/:id', protect, async (req, res) => {
 
         if (Object.prototype.hasOwnProperty.call(req.body, 'sellerEmail')) {
             const normalizedSellerEmail = normalizeEmail(req.body.sellerEmail);
-            if (!normalizedSellerEmail || !EMAIL_REGEX.test(normalizedSellerEmail)) {
-                return res.status(400).json({ message: 'Seller email is required and must be valid' });
+            if (!normalizedSellerEmail || !isValidEmail(normalizedSellerEmail)) {
+                return res.status(400).json({ message: 'Seller email is required and must be a valid email address' });
             }
 
             const sellerUser = await User.findOne({ email: normalizedSellerEmail }).select('_id email');
@@ -480,6 +570,28 @@ router.put('/:id', protect, async (req, res) => {
             }
 
             req.body.sellerEmail = normalizedSellerEmail;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(req.body, 'sellerPhone')) {
+            const normalizedSellerPhone = String(req.body.sellerPhone || '').replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
+            if (!normalizedSellerPhone || !isValidPhone(normalizedSellerPhone)) {
+                return res.status(400).json({ message: 'Seller phone must be a valid 10-digit number' });
+            }
+            req.body.sellerPhone = normalizedSellerPhone;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(req.body, 'approvalType')) {
+            req.body.approvalType = normalizeApprovalType(req.body.approvalType);
+        }
+        if (Object.prototype.hasOwnProperty.call(req.body, 'approval')) {
+            req.body.approvalType = normalizeApprovalType(req.body.approval);
+            delete req.body.approval;
+        }
+        if (
+            Object.prototype.hasOwnProperty.call(req.body, 'approvalType') &&
+            !isAllowedApprovalType(req.body.approvalType)
+        ) {
+            return res.status(400).json({ message: 'Approval type must be DTCP Approved or CMDA Approved' });
         }
 
         const mergedLocation = {
@@ -517,7 +629,7 @@ router.put('/:id', protect, async (req, res) => {
             runValidators: true,
         }).populate('userId', 'name email phone');
 
-        res.json(updatedListing);
+        res.json(normalizeListingApprovalType(updatedListing));
     } catch (error) {
         console.error('Update listing error:', error);
         if (error.name === 'ValidationError') {
@@ -595,7 +707,14 @@ router.delete('/:id', protect, async (req, res) => {
             return res.status(403).json({ message: 'Not authorized to delete this listing' });
         }
 
-        await Listing.findByIdAndDelete(req.params.id);
+        if (listing.isDeleted === true) {
+            return res.json({ message: 'Listing already deleted' });
+        }
+
+        listing.isDeleted = true;
+        listing.deletedAt = new Date();
+        listing.deletedBy = req.user._id;
+        await listing.save();
 
         res.json({ message: 'Listing deleted successfully' });
     } catch (error) {

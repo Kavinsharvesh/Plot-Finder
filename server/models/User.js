@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const { EMAIL_REGEX } = require('../utils/email');
 
 const userSchema = new mongoose.Schema({
     name: {
@@ -13,11 +14,12 @@ const userSchema = new mongoose.Schema({
         unique: true,
         lowercase: true,
         trim: true,
-        match: [/^\S+@\S+\.\S+$/, 'Please enter a valid email'],
+        match: [EMAIL_REGEX, 'Please enter a valid email address'],
     },
     phone: {
         type: String,
         trim: true,
+        match: [/^\d{10}$/, 'Please enter a valid 10-digit phone number'],
     },
     password: {
         type: String,

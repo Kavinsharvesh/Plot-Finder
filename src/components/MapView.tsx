@@ -77,6 +77,10 @@ const DISTRICT_CENTERS: Record<string, [number, number]> = {
   Virudhunagar: [77.9579, 9.586],
 };
 
+const DEFAULT_MAP_CENTER: [number, number] = [78.6569, 11.1271];
+const DEFAULT_MAP_ZOOM = 6.2;
+const CAMERA_EASING = (t: number) => 1 - Math.pow(1 - t, 3);
+
 const normalizeText = (value?: string | number | null) =>
   String(value ?? "")
     .trim()
@@ -129,6 +133,15 @@ const toFeatureCollection = (items: MapListing[]): GeoJSON.FeatureCollection => 
     };
   }),
 });
+
+const getBoundsForListings = (items: MapListing[]) => {
+  const bounds = new mapboxgl.LngLatBounds();
+  items.forEach((item) => {
+    const [lng, lat] = getListingCoordinates(item);
+    bounds.extend([lng, lat]);
+  });
+  return bounds;
+};
 
 const MapView = () => {
   const mapContainer = useRef<HTMLDivElement>(null);
@@ -185,8 +198,8 @@ const MapView = () => {
     const map = new mapboxgl.Map({
       container: mapContainer.current,
       style: "mapbox://styles/mapbox/satellite-streets-v12",
-      center: [78.6569, 11.1271],
-      zoom: 6.2,
+      center: DEFAULT_MAP_CENTER,
+      zoom: DEFAULT_MAP_ZOOM,
       minZoom: 5.6,
     });
 
@@ -196,6 +209,9 @@ const MapView = () => {
       closeOnClick: false,
       offset: 18,
       maxWidth: "290px",
+    });
+    popupRef.current.on("close", () => {
+      setSelectedId(null);
     });
 
     map.addControl(new mapboxgl.NavigationControl(), "bottom-right");
@@ -222,6 +238,15 @@ const MapView = () => {
       map.on("click", "listing-points-circle", (event) => {
         const id = event.features?.[0]?.properties?.id;
         if (id) setSelectedId(String(id));
+      });
+
+      map.on("click", (event) => {
+        const features = map.queryRenderedFeatures(event.point, {
+          layers: ["listing-points-circle"],
+        });
+        if (!features.length) {
+          setSelectedId(null);
+        }
       });
 
       map.on("mouseenter", "listing-points-circle", () => {
@@ -267,25 +292,40 @@ const MapView = () => {
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || listings.length === 0 || selectedId) return;
+    if (!map || selectedId) return;
 
-    const bounds = new mapboxgl.LngLatBounds();
-    listings.forEach((item) => {
-      const [lng, lat] = getListingCoordinates(item);
-      bounds.extend([lng, lat]);
-    });
-
-    if (listings.length === 1) {
-      map.flyTo({ center: bounds.getCenter(), zoom: 14, duration: 900 });
+    if (listings.length === 0) {
+      map.easeTo({
+        center: DEFAULT_MAP_CENTER,
+        zoom: DEFAULT_MAP_ZOOM,
+        duration: hasAutoFitRef.current ? 1400 : 0,
+        essential: true,
+        easing: CAMERA_EASING,
+      });
       hasAutoFitRef.current = true;
       return;
     }
 
-    const shouldAnimate = hasAutoFitRef.current;
-    map.fitBounds(bounds, {
-      padding: 60,
+    if (listings.length === 1) {
+      map.flyTo({
+        center: getBoundsForListings(listings).getCenter(),
+        zoom: 14,
+        duration: hasAutoFitRef.current ? 1400 : 0,
+        essential: true,
+        curve: 1.3,
+        speed: 0.8,
+      });
+      hasAutoFitRef.current = true;
+      return;
+    }
+
+    map.fitBounds(getBoundsForListings(listings), {
+      padding: { top: 120, right: 440, bottom: 80, left: 80 },
       maxZoom: 14,
-      duration: shouldAnimate ? 800 : 0,
+      duration: hasAutoFitRef.current ? 1500 : 0,
+      essential: true,
+      linear: false,
+      easing: CAMERA_EASING,
     });
     hasAutoFitRef.current = true;
   }, [listings, selectedId]);
@@ -295,7 +335,15 @@ const MapView = () => {
     if (!map || !selectedListing) return;
 
     const [lng, lat] = getListingCoordinates(selectedListing);
-    map.flyTo({ center: [lng, lat], zoom: 14, duration: 1000 });
+    map.flyTo({
+      center: [lng, lat],
+      zoom: hasExactCoordinates(selectedListing) ? 14 : 11.8,
+      duration: 1500,
+      essential: true,
+      curve: 1.35,
+      speed: 0.75,
+      offset: [-120, 0],
+    });
   }, [selectedListing]);
 
   useEffect(() => {

@@ -55,22 +55,7 @@ const Header = () => {
   useEffect(() => {
     const syncUser = () => {
       const storedUser = getStoredUser() as NavbarUser | null;
-      if (storedUser) {
-        setUser(storedUser);
-        return;
-      }
-
-      const rawUser = localStorage.getItem("user") || localStorage.getItem("plotsfinder_user");
-      if (!rawUser) {
-        setUser(null);
-        return;
-      }
-
-      try {
-        setUser(JSON.parse(rawUser));
-      } catch {
-        setUser(null);
-      }
+      setUser(storedUser);
     };
 
     syncUser();

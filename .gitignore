@@ -16,6 +16,7 @@ dist-ssr
 server/.env
 src/.env
 server/node_modules
+server/uploads/
 
 # Editor directories and files
 .vscode/*

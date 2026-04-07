@@ -3,8 +3,11 @@ const fs = require('fs');
 const User = require('../models/User');
 const { protect } = require('../middleware/auth');
 const uploadProfile = require('../middleware/uploadProfile');
+const { normalizeEmail, isValidEmail } = require('../utils/email');
 
 const router = express.Router();
+const normalizePhone = (value) => String(value || '').replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
+const isValidPhone = (phone) => /^\d{10}$/.test(phone);
 
 const toProfileResponse = (user) => ({
     _id: user._id,
@@ -43,16 +46,27 @@ router.put('/me', protect, async (req, res) => {
             return res.status(404).json({ success: false, message: 'User not found' });
         }
 
-        if (email && email !== user.email) {
-            const existingUser = await User.findOne({ email });
+        const normalizedEmail = email ? normalizeEmail(email) : '';
+        const normalizedPhone = phone !== undefined ? normalizePhone(phone) : undefined;
+
+        if (normalizedEmail && normalizedEmail !== user.email) {
+            if (!isValidEmail(normalizedEmail)) {
+                return res.status(400).json({ success: false, message: 'Enter a valid email address' });
+            }
+            const existingUser = await User.findOne({ email: normalizedEmail });
             if (existingUser) {
                 return res.status(400).json({ success: false, message: 'Email already in use' });
             }
-            user.email = email.trim().toLowerCase();
+            user.email = normalizedEmail;
         }
 
         if (name !== undefined) user.name = name;
-        if (phone !== undefined) user.phone = phone;
+        if (normalizedPhone !== undefined) {
+            if (normalizedPhone && !isValidPhone(normalizedPhone)) {
+                return res.status(400).json({ success: false, message: 'Enter a valid 10-digit phone number' });
+            }
+            user.phone = normalizedPhone;
+        }
 
         const nextProfileImage = profileImage ?? avatar;
         if (nextProfileImage !== undefined) {
@@ -116,7 +130,8 @@ router.post('/upload-profile', protect, (req, res) => {
 // GET /api/user/check-seller-eligibility — check if user is approved as seller
 router.post('/check-seller-eligibility', async (req, res) => {
     try {
-        const { email, phone } = req.body;
+        const email = normalizeEmail(req.body.email);
+        const phone = normalizePhone(req.body.phone);
 
         if (!email || !phone) {
             return res.status(400).json({
@@ -126,10 +141,23 @@ router.post('/check-seller-eligibility', async (req, res) => {
         }
 
         // Check if user with this email/phone exists and is a seller
+        if (!isValidEmail(email)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Enter a valid email address'
+            });
+        }
+        if (!isValidPhone(phone)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Enter a valid 10-digit phone number'
+            });
+        }
+
         const user = await User.findOne({
             $or: [
-                { email: email.toLowerCase().trim() },
-                { phone: phone.trim() }
+                { email },
+                { phone }
             ]
         }).select('email phone role isActive');
 

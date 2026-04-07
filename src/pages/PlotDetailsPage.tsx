@@ -66,6 +66,14 @@ interface ListingDetail {
   source?: "listing" | "legacy";
 }
 
+const normalizeApprovalType = (value?: string) => {
+  const normalized = String(value || "").trim().toLowerCase();
+  if (!normalized) return "";
+  if (normalized === "dtcp" || normalized === "dtcp approved") return "DTCP Approved";
+  if (normalized === "cmda" || normalized === "cmda approved") return "CMDA Approved";
+  return String(value || "").trim();
+};
+
 interface RecommendedPlotRouteData {
   id: string;
   title: string;
@@ -419,7 +427,7 @@ const PlotDetailsPage = () => {
             sizeSqft: availablePlot.sqft,
             priceLakhs: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : Math.round(availablePlot.cent * 12),
             facing: "Not specified",
-            approvalType: legacy.region?.toUpperCase?.() || "Legacy Layout",
+            approvalType: normalizeApprovalType(legacy.region?.toUpperCase?.()) || "Legacy Layout",
             possessionStatus: "ready_to_register",
             amenities: [
               `Location ID: ${legacy.locationId}`,
@@ -1040,7 +1048,7 @@ const PlotDetailsPage = () => {
                 </div>
                 <div className="rounded-2xl border border-[#e4dccf] bg-[#faf8f3] p-4">
                   <p className="text-xs uppercase tracking-wide text-slate-500">Approval</p>
-                  <p className="mt-2 text-lg font-semibold">{listing.approvalType}</p>
+                  <p className="mt-2 text-lg font-semibold">{normalizeApprovalType(listing.approvalType) || listing.approvalType}</p>
                 </div>
                 <div className="rounded-2xl border border-[#e4dccf] bg-[#faf8f3] p-4">
                   <p className="text-xs uppercase tracking-wide text-slate-500">Possession</p>
@@ -1241,7 +1249,7 @@ const PlotDetailsPage = () => {
                     <ShieldCheck className="h-5 w-5" />
                     <span>Approval</span>
                   </div>
-                  <span className="text-lg font-semibold text-slate-900">{listing.approvalType}</span>
+                  <span className="text-lg font-semibold text-slate-900">{normalizeApprovalType(listing.approvalType) || listing.approvalType}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 text-slate-600">

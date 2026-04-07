@@ -5,11 +5,14 @@ const Contact = require('../models/Contact');
 const Plot = require('../models/Plot');
 const Property = require('../models/Property');
 const SellerApplication = require('../models/SellerApplication');
+const TNPlot = require('../models/TNPlot');
 const { protect, admin } = require('../middleware/auth');
 const { paginate } = require('../utils/pagination');
 const { sendMail } = require('../utils/mailer');
 
 const router = express.Router();
+const ACTIVE_LISTING_FILTER = { isDeleted: { $ne: true } };
+const DELETED_LISTING_FILTER = { isDeleted: true };
 
 // All admin routes require authentication and admin role
 router.use(protect, admin);
@@ -19,8 +22,10 @@ router.get('/stats', async (req, res) => {
     try {
         const [
             totalUsers,
-            totalPlots,
-            totalListings,
+            totalLegacyPlots,
+            totalTNPlots,
+            totalActiveListings,
+            totalDeletedListings,
             totalContacts,
             pendingListings,
             unreadContacts,
@@ -29,19 +34,23 @@ router.get('/stats', async (req, res) => {
             totalProperties,
             recentUsers,
             recentListings,
+            totalSellerApplications,
             pendingSellerApplications,
         ] = await Promise.all([
             User.countDocuments(),
             Plot.countDocuments(),
-            Listing.countDocuments(),
+            TNPlot.countDocuments(),
+            Listing.countDocuments(ACTIVE_LISTING_FILTER),
+            Listing.countDocuments(DELETED_LISTING_FILTER),
             Contact.countDocuments(),
-            Listing.countDocuments({ status: 'pending' }),
+            Listing.countDocuments({ ...ACTIVE_LISTING_FILTER, status: 'pending' }),
             Contact.countDocuments({ status: 'new' }),
-            Listing.countDocuments({ status: 'approved' }),
-            Listing.countDocuments({ status: 'rejected' }),
+            Listing.countDocuments({ ...ACTIVE_LISTING_FILTER, status: 'approved' }),
+            Listing.countDocuments({ ...ACTIVE_LISTING_FILTER, status: 'rejected' }),
             Property.countDocuments(),
             User.countDocuments({ createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }),
-            Listing.countDocuments({ createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }),
+            Listing.countDocuments({ ...ACTIVE_LISTING_FILTER, createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }),
+            SellerApplication.countDocuments(),
             SellerApplication.countDocuments({ status: 'pending' }),
         ]);
 
@@ -51,16 +60,19 @@ router.get('/stats', async (req, res) => {
                 recent: recentUsers,
             },
             plots: {
-                total: totalPlots,
+                total: totalLegacyPlots + totalTNPlots,
+                legacy: totalLegacyPlots,
+                tamilNadu: totalTNPlots,
             },
             properties: {
                 total: totalProperties,
             },
             listings: {
-                total: totalListings,
+                total: totalActiveListings,
                 pending: pendingListings,
                 approved: approvedListings,
                 rejected: rejectedListings,
+                deleted: totalDeletedListings,
                 recent: recentListings,
             },
             contacts: {
@@ -68,6 +80,7 @@ router.get('/stats', async (req, res) => {
                 unread: unreadContacts,
             },
             sellerApplications: {
+                total: totalSellerApplications,
                 pending: pendingSellerApplications,
             },
         });
@@ -179,8 +192,8 @@ router.put('/users/:id', async (req, res) => {
 // GET /api/admin/listings — list all listings with filters
 router.get('/listings', async (req, res) => {
     try {
-        const { page = 1, limit = 20, status, search } = req.query;
-        const filter = {};
+        const { page = 1, limit = 20, status, search, deleted } = req.query;
+        const filter = deleted === 'true' ? { ...DELETED_LISTING_FILTER } : { ...ACTIVE_LISTING_FILTER };
 
         if (status) filter.status = status;
         if (search) {
@@ -209,7 +222,7 @@ router.get('/listings/pending', async (req, res) => {
     try {
         const { page, limit } = req.query;
 
-        const result = await paginate(Listing, { status: 'pending' }, {
+        const result = await paginate(Listing, { ...ACTIVE_LISTING_FILTER, status: 'pending' }, {
             page,
             limit,
             populate: { path: 'userId', select: 'name email phone' },

@@ -109,6 +109,7 @@ const possessionLabel: Record<PossessionStatus, string> = {
 };
 
 const PAGE_SIZE = 6;
+const APPROVAL_OPTIONS = ["CMDA Approved", "DTCP Approved"] as const;
 const parseListParam = (value: string | null) =>
   value
     ? value
@@ -118,6 +119,13 @@ const parseListParam = (value: string | null) =>
     : [];
 
 const normalizeText = (value: string | null | undefined) => String(value || "").trim().toLowerCase();
+const normalizeApprovalType = (value: string | null | undefined) => {
+  const normalized = normalizeText(value);
+  if (!normalized) return "";
+  if (normalized === "dtcp" || normalized === "dtcp approved") return "DTCP Approved";
+  if (normalized === "cmda" || normalized === "cmda approved") return "CMDA Approved";
+  return String(value || "").trim();
+};
 
 const parseNumericFilter = (value: string) => {
   if (!value || value === "all") return null;
@@ -176,7 +184,7 @@ const BuyPage = () => {
     setMaxArea(searchParams.get("maxArea") || "all");
     setSortBy((searchParams.get("sort") as SortMode) || "latest");
     setSelectedLocalities(parseListParam(searchParams.get("localities")));
-    setSelectedApprovals(parseListParam(searchParams.get("approvals")));
+    setSelectedApprovals(parseListParam(searchParams.get("approvals")).map(normalizeApprovalType).filter(Boolean));
     setSelectedPossession(parseListParam(searchParams.get("possession")));
   }, [searchParams]);
 
@@ -250,7 +258,7 @@ const BuyPage = () => {
         ]);
 
         const normalizedListings = Array.isArray(listings)
-          ? listings.map((item) => ({ ...item, source: "listing" as const }))
+          ? listings.map((item) => ({ ...item, approvalType: normalizeApprovalType(item.approvalType), source: "listing" as const }))
           : [];
 
         const normalizedLegacy = Array.isArray(legacyPlots)
@@ -342,10 +350,7 @@ const BuyPage = () => {
     [allListings]
   );
 
-  const approvalOptions = useMemo(
-    () => Array.from(new Set(allListings.map((row) => row.approvalType).filter(Boolean))).sort(),
-    [allListings]
-  );
+  const approvalOptions = useMemo(() => [...APPROVAL_OPTIONS], []);
 
   const results = useMemo(() => {
     let rows = [...allListings];
@@ -368,7 +373,7 @@ const BuyPage = () => {
       const rowDistrict = normalizeText(row.district);
       const rowPlotType = normalizeText(row.plotType);
       const rowLocality = normalizeText(row.locality);
-      const rowApproval = normalizeText(row.approvalType);
+      const rowApproval = normalizeText(normalizeApprovalType(row.approvalType));
       const rowPossession = normalizeText(row.possessionStatus);
       const rowPrice = Number(row.priceLakhs) || 0;
       const rowArea = Number(row.sizeSqft) || 0;
@@ -1003,7 +1008,7 @@ const BuyPage = () => {
                               {plot.approvalType && (
                                 <div>
                                   <p className="text-muted-foreground">Approval</p>
-                                  <p className="font-semibold">{plot.approvalType}</p>
+                                  <p className="font-semibold">{normalizeApprovalType(plot.approvalType) || plot.approvalType}</p>
                                 </div>
                               )}
                               <div>

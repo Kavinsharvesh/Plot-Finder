@@ -1,4 +1,55 @@
 const mongoose = require('mongoose');
+const { normalizeListingMediaRecord } = require('../services/listingMedia');
+
+const normalizeApprovalType = (value) => {
+    const normalized = String(value || '').trim().toLowerCase();
+    if (!normalized) return value;
+    if (normalized === 'dtcp' || normalized === 'dtcp approved') return 'DTCP Approved';
+    if (normalized === 'cmda' || normalized === 'cmda approved') return 'CMDA Approved';
+    return String(value).trim();
+};
+
+const listingMediaAssetSchema = new mongoose.Schema({
+    field: {
+        type: String,
+        enum: ['coverPhoto', 'galleryPhoto', 'approvalDocument'],
+        required: true,
+    },
+    url: {
+        type: String,
+        required: true,
+        trim: true,
+    },
+    publicId: {
+        type: String,
+        trim: true,
+    },
+    resourceType: {
+        type: String,
+        trim: true,
+        default: 'image',
+    },
+    originalName: {
+        type: String,
+        trim: true,
+    },
+    mimeType: {
+        type: String,
+        trim: true,
+    },
+    bytes: {
+        type: Number,
+        min: 0,
+    },
+    format: {
+        type: String,
+        trim: true,
+    },
+    uploadedAt: {
+        type: Date,
+        default: Date.now,
+    },
+}, { _id: false });
 
 const listingSchema = new mongoose.Schema({
     title: {
@@ -36,6 +87,10 @@ const listingSchema = new mongoose.Schema({
     images: [{
         type: String,
     }],
+    mediaAssets: {
+        type: [listingMediaAssetSchema],
+        default: [],
+    },
     locality: {
         type: String,
         required: [true, 'Locality is required'],
@@ -87,8 +142,11 @@ const listingSchema = new mongoose.Schema({
     },
     approvalType: {
         type: String,
+        enum: ['DTCP Approved', 'CMDA Approved'],
         required: [true, 'Approval type is required'],
         trim: true,
+        set: normalizeApprovalType,
+        alias: 'approval',
     },
     ownershipType: {
         type: String,
@@ -140,6 +198,18 @@ const listingSchema = new mongoose.Schema({
         enum: ['pending', 'approved', 'rejected'],
         default: 'pending',
     },
+    isDeleted: {
+        type: Boolean,
+        default: false,
+        index: true,
+    },
+    deletedAt: {
+        type: Date,
+    },
+    deletedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+    },
     reviewedBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
@@ -167,11 +237,31 @@ const listingSchema = new mongoose.Schema({
     timestamps: true,
 });
 
+listingSchema.pre('validate', function normalizeMediaFields(next) {
+    const normalized = normalizeListingMediaRecord({
+        imageUrl: this.imageUrl,
+        photos: this.photos,
+        images: this.images,
+        approvalDocumentUrl: this.approvalDocumentUrl,
+        mediaAssets: this.mediaAssets,
+    });
+
+    this.imageUrl = normalized.imageUrl;
+    this.photos = normalized.photos;
+    this.images = normalized.images;
+    this.approvalDocumentUrl = normalized.approvalDocumentUrl;
+    this.mediaAssets = normalized.mediaAssets;
+
+    next();
+});
+
 // Indexes for performance
 listingSchema.index({ status: 1 });
 listingSchema.index({ district: 1 });
 listingSchema.index({ plotType: 1 });
 listingSchema.index({ userId: 1 });
+listingSchema.index({ isDeleted: 1 });
+listingSchema.index({ status: 1, isDeleted: 1 });
 listingSchema.index({ priceLakhs: 1 });
 listingSchema.index({ sizeSqft: 1 });
 listingSchema.index({ createdAt: -1 });
@@ -179,7 +269,12 @@ listingSchema.index({ title: 'text', locality: 'text', location: 'text', distric
 // Prevent duplicate plots with same core attributes
 listingSchema.index(
     { district: 1, sizeSqft: 1, priceLakhs: 1, facing: 1, approvalType: 1 },
-    { unique: true }
+    {
+        unique: true,
+        partialFilterExpression: {
+            isDeleted: false,
+        },
+    }
 );
 
 module.exports = mongoose.model('Listing', listingSchema);

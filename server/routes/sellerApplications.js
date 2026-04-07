@@ -5,19 +5,27 @@ const uploadSellerDocs = require('../middleware/uploadSellerDocs');
 const { protect, admin } = require('../middleware/auth');
 const { paginate } = require('../utils/pagination');
 const { sendMail } = require('../utils/mailer');
+const { normalizeEmail, isValidEmail } = require('../utils/email');
 
 const router = express.Router();
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'bommu2711raj@gmail.com').toLowerCase();
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:8080';
+const isValidPhone = (phone) => /^\d{10}$/.test(phone);
 
 // GET /api/seller-applications/check?email=&phone= — used before seller signup
 router.get('/check', async (req, res) => {
     try {
-        const email = String(req.query.email || '').trim().toLowerCase();
+        const email = normalizeEmail(req.query.email);
         const phone = String(req.query.phone || '').replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
 
         if (!email || !phone) {
             return res.status(400).json({ message: 'Email and phone are required' });
+        }
+        if (!isValidEmail(email)) {
+            return res.status(400).json({ message: 'Enter a valid email address' });
+        }
+        if (!isValidPhone(phone)) {
+            return res.status(400).json({ message: 'Enter a valid 10-digit phone number' });
         }
 
         const latest = await SellerApplication.findOne({ email, phone }).sort({ createdAt: -1 });
@@ -85,8 +93,15 @@ router.post(
                 return res.status(400).json({ message: 'Seller photo and government ID are required' });
             }
 
-            const normalizedEmail = String(email).trim().toLowerCase();
+            const normalizedEmail = normalizeEmail(email);
             const normalizedPhone = String(phone).replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
+
+            if (!isValidEmail(normalizedEmail)) {
+                return res.status(400).json({ message: 'Enter a valid email address' });
+            }
+            if (!isValidPhone(normalizedPhone)) {
+                return res.status(400).json({ message: 'Enter a valid 10-digit phone number' });
+            }
 
             const existingUser = await User.findOne({ email: normalizedEmail }).select('email phone role');
 

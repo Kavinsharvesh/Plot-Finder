@@ -152,6 +152,11 @@ SMTP_USER=
 SMTP_PASS=
 MAIL_FROM=
 
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+CLOUDINARY_LISTINGS_FOLDER=plotsfinder/listings
+
 MAPBOX_TOKEN=your_mapbox_token
 RAPIDAPI_KEY=your_rapidapi_key
 NODE_ENV=development
@@ -174,6 +179,10 @@ Environment keys currently used in code:
 - `SMTP_USER`
 - `SMTP_PASS`
 - `MAIL_FROM`
+- `CLOUDINARY_CLOUD_NAME`
+- `CLOUDINARY_API_KEY`
+- `CLOUDINARY_API_SECRET`
+- `CLOUDINARY_LISTINGS_FOLDER`
 - `MAPBOX_TOKEN`
 - `RAPIDAPI_KEY`
 - `NODE_ENV`
@@ -257,6 +266,7 @@ npm run dev
 npm run start
 npm run seed
 npm run seed:marketplace
+npm run listings:migrate-media
 ```
 
 ML service:
@@ -354,9 +364,10 @@ The backend:
 
 - validates listing input
 - stores coordinates
-- uploads cover photos and approval PDFs
+- uploads cover photos and approval PDFs to cloud storage
+- stores only cloud URLs and media metadata in MongoDB Atlas
 - geocodes when coordinates are missing
-- creates approved listings
+- creates pending listings for admin review
 
 Main files:
 

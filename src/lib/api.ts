@@ -29,16 +29,12 @@ const parseJsonResponse = async (res: Response) => {
 // ─── Auth Helpers ────────────────────────────────────────
 
 export const getStoredToken = (): string | null => {
-    return localStorage.getItem(AUTH_TOKEN_KEY)
-        || localStorage.getItem("token")
-        || sessionStorage.getItem(AUTH_TOKEN_KEY)
+    return sessionStorage.getItem(AUTH_TOKEN_KEY)
         || sessionStorage.getItem("token");
 };
 
 export const getStoredUser = (): StoredUser | null => {
-    const user = localStorage.getItem(AUTH_USER_KEY)
-        || localStorage.getItem("user")
-        || sessionStorage.getItem(AUTH_USER_KEY)
+    const user = sessionStorage.getItem(AUTH_USER_KEY)
         || sessionStorage.getItem("user");
     if (!user) return null;
     try {
@@ -59,10 +55,14 @@ export const storeAuth = (data: { token: string } & StoredUser) => {
         avatar: profileImage,
         profileImage,
     });
-    localStorage.setItem(AUTH_TOKEN_KEY, data.token);
-    localStorage.setItem("token", data.token);
-    localStorage.setItem(AUTH_USER_KEY, userPayload);
-    localStorage.setItem("user", userPayload);
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem("token");
+    localStorage.removeItem(AUTH_USER_KEY);
+    localStorage.removeItem("user");
+    sessionStorage.setItem(AUTH_TOKEN_KEY, data.token);
+    sessionStorage.setItem("token", data.token);
+    sessionStorage.setItem(AUTH_USER_KEY, userPayload);
+    sessionStorage.setItem("user", userPayload);
     window.dispatchEvent(new Event("plotsfinder-auth-change"));
 };
 
@@ -673,6 +673,7 @@ export const createListing = async (data: {
     price: string;
     priceLakhs: number;
     isNegotiable: boolean;
+    approval?: string;
     facing: string;
     approvalType: string;
     ownershipType: "owner" | "agent" | "builder";
@@ -863,11 +864,11 @@ export const submitContact = async (data: {
 
 export interface AdminStats {
     users: { total: number; recent: number };
-    plots: { total: number };
+    plots: { total: number; legacy?: number; tamilNadu?: number };
     properties: { total: number };
-    listings: { total: number; pending: number; approved: number; rejected: number; recent: number };
+    listings: { total: number; pending: number; approved: number; rejected: number; deleted: number; recent: number };
     contacts: { total: number; unread: number };
-    sellerApplications?: { pending: number };
+    sellerApplications?: { total: number; pending: number };
 }
 
 export const fetchAdminStats = async (): Promise<AdminStats> => {
@@ -899,7 +900,7 @@ export const updateAdminUser = async (id: string, data: { role?: string; isActiv
     return json;
 };
 
-export const fetchAdminListings = async (params: { page?: number; limit?: number; status?: string; search?: string } = {}) => {
+export const fetchAdminListings = async (params: { page?: number; limit?: number; status?: string; search?: string; deleted?: boolean | string } = {}) => {
     const searchParams = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
         if (value !== undefined && value !== '') searchParams.set(key, String(value));
@@ -944,6 +945,7 @@ export const updateMyListing = async (id: string, data: {
     price?: string;
     priceLakhs?: number;
     isNegotiable?: boolean;
+    approval?: string;
     facing?: string;
     approvalType?: string;
     ownershipType?: "owner" | "agent" | "builder";

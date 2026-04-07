@@ -1,22 +1,4 @@
 const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
-
-const listingUploadDir = path.join(__dirname, '..', 'uploads', 'listings');
-if (!fs.existsSync(listingUploadDir)) {
-    fs.mkdirSync(listingUploadDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        cb(null, listingUploadDir);
-    },
-    filename: (req, file, cb) => {
-        const ext = path.extname(file.originalname || '').toLowerCase();
-        const safeField = (file.fieldname || 'file').replace(/[^a-z0-9_-]/gi, '');
-        cb(null, `${Date.now()}-${safeField}-${Math.round(Math.random() * 1e9)}${ext}`);
-    },
-});
 
 const fileFilter = (req, file, cb) => {
     if (file.fieldname === 'coverPhoto' || file.fieldname === 'photos') {
@@ -34,7 +16,7 @@ const fileFilter = (req, file, cb) => {
 };
 
 const uploadListingFiles = multer({
-    storage,
+    storage: multer.memoryStorage(),
     fileFilter,
     limits: {
         fileSize: 10 * 1024 * 1024,

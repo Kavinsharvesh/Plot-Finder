@@ -26,6 +26,7 @@ interface PendingListing {
   location: string;
   sizeSqft: number;
   priceLakhs: number;
+  approvalType?: string;
   sellerName: string;
   sellerPhone: string;
   description?: string;
@@ -291,6 +292,9 @@ const AdminReviewPage = () => {
                 <p className="text-sm text-muted-foreground">
                   {listing.locality}, {listing.district} | {listing.sizeSqft} sqft | Rs {listing.priceLakhs} Lakhs
                 </p>
+                {listing.approvalType && (
+                  <p className="text-sm text-muted-foreground">Approval: {listing.approvalType}</p>
+                )}
                 <p className="text-sm text-muted-foreground">
                   Seller: {listing.sellerName} ({listing.sellerPhone})
                 </p>

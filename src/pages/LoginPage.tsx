@@ -9,6 +9,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { checkSignupAvailability, clearAuth, loginUser, registerUser } from "@/lib/api";
+import { isValidEmail } from "@/lib/validation";
+
+const normalizePhone = (value: string) => value.replace(/\D/g, "").slice(0, 10);
+const isValidPhone = (value: string) => /^\d{10}$/.test(normalizePhone(value));
 
 const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
@@ -38,7 +42,8 @@ const LoginPage = () => {
   }, [prefillEmail]);
 
   const updateSignupField = (field: keyof typeof signupData, value: string) => {
-    setSignupData((prev) => ({ ...prev, [field]: value }));
+    const nextValue = field === "phone" ? normalizePhone(value) : value;
+    setSignupData((prev) => ({ ...prev, [field]: nextValue }));
 
     if (field === "email" || field === "phone") {
       setAvailabilityHint("");
@@ -68,6 +73,10 @@ const LoginPage = () => {
     e.preventDefault();
     if (!loginData.email || !loginData.password) {
       toast({ title: "Error", description: "Please fill in all fields", variant: "destructive" });
+      return;
+    }
+    if (!isValidEmail(loginData.email)) {
+      toast({ title: "Error", description: "Enter a valid email address", variant: "destructive" });
       return;
     }
     setIsLoading(true);
@@ -112,6 +121,14 @@ const LoginPage = () => {
     e.preventDefault();
     if (!signupData.email || !signupData.phone) {
       toast({ title: "Error", description: "Please fill in your email and phone number", variant: "destructive" });
+      return;
+    }
+    if (!isValidEmail(signupData.email)) {
+      toast({ title: "Error", description: "Enter a valid email address", variant: "destructive" });
+      return;
+    }
+    if (!isValidPhone(signupData.phone)) {
+      toast({ title: "Error", description: "Phone number must be exactly 10 digits", variant: "destructive" });
       return;
     }
     if (!signupData.name || !signupData.password) {
@@ -322,6 +339,8 @@ const LoginPage = () => {
                           className="pl-10"
                           value={signupData.phone}
                           onChange={(e) => updateSignupField("phone", e.target.value)}
+                          inputMode="numeric"
+                          maxLength={10}
                           onBlur={() => {
                             if (signupData.email && signupData.phone) {
                               void checkAvailability().catch(() => undefined);

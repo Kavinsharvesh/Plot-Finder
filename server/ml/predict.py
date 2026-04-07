@@ -27,6 +27,14 @@ ML_PORT = int(os.getenv('ML_PORT', os.getenv('PORT', '5002')))
 model = None
 encoders = {}
 
+def normalize_approval_type(value):
+    normalized = str(value or '').strip().lower()
+    if normalized in ('dtcp', 'dtcp approved'):
+        return 'DTCP Approved'
+    if normalized in ('cmda', 'cmda approved'):
+        return 'CMDA Approved'
+    return str(value or '').strip() or 'DTCP Approved'
+
 def get_db_data():
     client = MongoClient(MONGO_URI, tlsCAFile=certifi.where())
     db = client[DB_NAME]
@@ -60,8 +68,9 @@ def get_db_data():
         'locality': 'Unknown',
         'plotType': 'residential',
         'facing': 'Unknown',
-        'approvalType': 'Unapproved'
+        'approvalType': 'DTCP Approved'
     })
+    df['approvalType'] = df['approvalType'].apply(normalize_approval_type)
     
     return df
 
@@ -192,7 +201,7 @@ def predict():
         locality = data.get('locality', 'Unknown')
         plotType = data.get('plotType', 'residential')
         facing = data.get('facing', 'Unknown')
-        approvalType = data.get('approvalType', 'Unapproved')
+        approvalType = normalize_approval_type(data.get('approvalType', 'DTCP Approved'))
         sizeSqft = float(data.get('sizeSqft', 0))
         
         if sizeSqft <= 0:

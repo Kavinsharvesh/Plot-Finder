@@ -271,7 +271,7 @@ const faqs = [
       "At minimum, verify the title deed, Encumbrance Certificate, Patta / Chitta, survey details, seller identity, and whether the layout or plot has the required approval status.",
   },
   {
-    question: "How do I know whether a plot is DTCP or CMDA approved?",
+    question: "How do I know whether a plot is DTCP Approved or CMDA Approved?",
     answer:
       "Do not rely only on brochure text. Ask for the approval number, cross-check it with the relevant planning authority, and match it with the survey number and layout copy shared by the seller.",
   },
@@ -310,7 +310,7 @@ const resources = [
   },
   {
     title: "Real Estate Basics for Beginners (Tamil)",
-    description: "DTCP/CMDA, pricing and property basics.",
+    description: "DTCP Approved/CMDA Approved, pricing and property basics.",
     link: "https://www.youtube.com/results?search_query=real+estate+basics+tamil",
   },
   {

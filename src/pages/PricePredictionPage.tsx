@@ -16,7 +16,7 @@ const initialForm = {
     locality: "",
     plotType: "residential",
     facing: "",
-    approvalType: "DTCP",
+    approvalType: "DTCP Approved",
     sizeSqft: ""
 };
 
@@ -199,10 +199,8 @@ const PricePredictionPage = () => {
                                                     <SelectValue placeholder="Select approval" />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    <SelectItem value="DTCP">DTCP</SelectItem>
-                                                    <SelectItem value="CMDA">CMDA</SelectItem>
-                                                    <SelectItem value="Panchayat">Panchayat</SelectItem>
-                                                    <SelectItem value="Unapproved">Unapproved</SelectItem>
+                                                    <SelectItem value="DTCP Approved">DTCP Approved</SelectItem>
+                                                    <SelectItem value="CMDA Approved">CMDA Approved</SelectItem>
                                                 </SelectContent>
                                             </Select>
                                         </div>

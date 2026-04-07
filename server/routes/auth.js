@@ -4,14 +4,13 @@ const User = require('../models/User');
 const SignupOtp = require('../models/SignupOtp');
 const { protect } = require('../middleware/auth');
 const { sendPhoneOtp } = require('../utils/sms');
+const { normalizeEmail, isValidEmail } = require('../utils/email');
 
 const router = express.Router();
 const OTP_EXPIRY_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
 
-const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
 const normalizePhone = (value) => String(value || '').replace(/\D/g, '').replace(/^91(\d{10})$/, '$1');
-const isValidEmail = (email) => /^\S+@\S+\.\S+$/.test(email);
 const isValidPhone = (phone) => /^\d{10}$/.test(phone);
 const hashOtp = (value) => require('crypto').createHash('sha256').update(String(value)).digest('hex');
 const getExistingSignupConflict = async ({ email, phone }) => {
@@ -61,7 +60,7 @@ router.post('/signup/check-availability', async (req, res) => {
         const phone = normalizePhone(req.body.phone);
 
         if (!email || !isValidEmail(email)) {
-            return res.status(400).json({ message: 'Valid email is required' });
+            return res.status(400).json({ message: 'Enter a valid email address' });
         }
 
         if (!phone || !isValidPhone(phone)) {
@@ -96,7 +95,7 @@ router.get('/check-email-exists', async (req, res) => {
         const email = normalizeEmail(req.query.email);
 
         if (!email || !isValidEmail(email)) {
-            return res.status(400).json({ message: 'Valid email is required' });
+            return res.status(400).json({ message: 'Enter a valid email address' });
         }
 
         const user = await User.findOne({ email }).select('name email role');
@@ -118,7 +117,7 @@ router.post('/signup/send-otp', async (req, res) => {
         const phone = normalizePhone(req.body.phone);
 
         if (!email || !isValidEmail(email)) {
-            return res.status(400).json({ message: 'Valid email is required' });
+            return res.status(400).json({ message: 'Enter a valid email address' });
         }
 
         if (!phone || !isValidPhone(phone)) {
@@ -171,7 +170,7 @@ router.post('/signup/verify-otp', async (req, res) => {
         const otp = String(req.body.otp || '').trim();
 
         if (!email || !isValidEmail(email)) {
-            return res.status(400).json({ message: 'Valid email is required' });
+            return res.status(400).json({ message: 'Enter a valid email address' });
         }
 
         if (!phone || !isValidPhone(phone)) {
@@ -225,7 +224,7 @@ router.post('/register', async (req, res) => {
         }
 
         if (!normalizedEmail || !isValidEmail(normalizedEmail)) {
-            return res.status(400).json({ message: 'Valid email is required' });
+            return res.status(400).json({ message: 'Enter a valid email address' });
         }
 
         if (!normalizedPhone || !isValidPhone(normalizedPhone)) {
@@ -272,6 +271,10 @@ router.post('/login', async (req, res) => {
     try {
         const { email, password, sellerIntent } = req.body;
         const normalizedEmail = String(email || '').trim().toLowerCase();
+
+        if (!normalizedEmail || !isValidEmail(normalizedEmail)) {
+            return res.status(400).json({ message: 'Enter a valid email address' });
+        }
 
         // Find user by email
         const user = await User.findOne({ email: normalizedEmail });
@@ -339,16 +342,27 @@ router.put('/me', protect, async (req, res) => {
         }
 
         // Check if email is being changed and if it's already taken
-        if (email && email !== user.email) {
-            const existingUser = await User.findOne({ email });
+        const normalizedEmail = email ? normalizeEmail(email) : '';
+        const normalizedPhone = phone !== undefined ? normalizePhone(phone) : undefined;
+
+        if (normalizedEmail && normalizedEmail !== user.email) {
+            if (!isValidEmail(normalizedEmail)) {
+                return res.status(400).json({ message: 'Enter a valid email address' });
+            }
+            const existingUser = await User.findOne({ email: normalizedEmail });
             if (existingUser) {
                 return res.status(400).json({ message: 'Email already in use' });
             }
-            user.email = email;
+            user.email = normalizedEmail;
         }
 
         if (name) user.name = name;
-        if (phone !== undefined) user.phone = phone;
+        if (normalizedPhone !== undefined) {
+            if (normalizedPhone && !isValidPhone(normalizedPhone)) {
+                return res.status(400).json({ message: 'Valid 10-digit phone number is required' });
+            }
+            user.phone = normalizedPhone;
+        }
         const nextProfileImage = profileImage ?? avatar;
         if (nextProfileImage !== undefined) {
             user.profileImage = nextProfileImage;

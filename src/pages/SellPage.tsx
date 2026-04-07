@@ -23,6 +23,7 @@ import {
   submitSellerApplication,
   updateMyListing,
 } from "@/lib/api";
+import { isValidEmail } from "@/lib/validation";
 import { tamilNaduDistricts } from "@/data/tnMarketplace";
 
 const steps = [
@@ -42,6 +43,10 @@ const plotTypeOptions = [
   { value: "corner_plot", label: "Corner Plot" },
 ];
 
+const approvalOptions = ["DTCP Approved", "CMDA Approved"] as const;
+const normalizePhone = (value: string) => value.replace(/\D/g, "").slice(0, 10);
+const isValidPhone = (value: string) => /^\d{10}$/.test(normalizePhone(value));
+
 interface FormState {
   title: string;
   district: string;
@@ -52,6 +57,7 @@ interface FormState {
   latitude: string;
   longitude: string;
   plotType: string;
+  approval: string;
   sizeSqft: string;
   priceLakhs: string;
   description: string;
@@ -85,6 +91,7 @@ const buildInitialForm = (): FormState => {
     latitude: "",
     longitude: "",
     plotType: "",
+    approval: "",
     sizeSqft: "",
     priceLakhs: "",
     description: "",
@@ -223,6 +230,7 @@ const SellPage = () => {
         latitude: listing.latitude ? String(listing.latitude) : "",
         longitude: listing.longitude ? String(listing.longitude) : "",
         plotType: listing.plotType || "",
+        approval: listing.approval || listing.approvalType || "",
         sizeSqft: listing.sizeSqft ? String(listing.sizeSqft) : "",
         priceLakhs: listing.priceLakhs ? String(listing.priceLakhs) : "",
         description: listing.description || "",
@@ -272,6 +280,7 @@ const SellPage = () => {
       formData.latitude,
       formData.longitude,
       formData.plotType,
+      formData.approval,
       formData.sizeSqft,
       formData.priceLakhs,
       formData.description,
@@ -302,6 +311,14 @@ const SellPage = () => {
 
     const normalizedPhone = formData.sellerPhone.replace(/\D/g, "").replace(/^91(\d{10})$/, "$1");
     const email = formData.sellerEmail.trim().toLowerCase();
+    if (!isValidEmail(email)) {
+      toast({ title: "Invalid Email", description: "Seller email must be a valid email address.", variant: "destructive" });
+      return;
+    }
+    if (!isValidPhone(normalizedPhone)) {
+      toast({ title: "Invalid Phone", description: "Seller phone must be exactly 10 digits.", variant: "destructive" });
+      return;
+    }
     const latitude = formData.latitude.trim() ? Number(formData.latitude) : undefined;
     const longitude = formData.longitude.trim() ? Number(formData.longitude) : undefined;
     const payload = {
@@ -314,13 +331,14 @@ const SellPage = () => {
       latitude,
       longitude,
       plotType: formData.plotType.trim(),
+      approval: formData.approval.trim(),
       size: `${Number(formData.sizeSqft)} sqft`,
       sizeSqft: Number(formData.sizeSqft),
       price: `Rs ${Number(formData.priceLakhs)} Lakhs`,
       priceLakhs: Number(formData.priceLakhs),
       isNegotiable: false,
       facing: "East",
-      approvalType: "DTCP Approved",
+      approvalType: formData.approval.trim(),
       ownershipType: "owner" as const,
       possessionStatus: "ready_to_register" as const,
       amenities: [],
@@ -357,6 +375,14 @@ const SellPage = () => {
 
     if (!sellerRequest.name.trim() || !sellerRequest.email.trim() || !sellerRequest.phone.trim()) {
       toast({ title: "Missing details", description: "Enter your name, email, and phone number.", variant: "destructive" });
+      return;
+    }
+    if (!isValidEmail(sellerRequest.email)) {
+      toast({ title: "Invalid Email", description: "Enter a valid email address.", variant: "destructive" });
+      return;
+    }
+    if (!isValidPhone(sellerRequest.phone)) {
+      toast({ title: "Invalid Phone", description: "Phone number must be exactly 10 digits.", variant: "destructive" });
       return;
     }
 
@@ -543,7 +569,9 @@ const SellPage = () => {
                       <Input
                         placeholder="Phone number *"
                         value={sellerRequest.phone}
-                        onChange={(e) => setSellerRequest((prev) => ({ ...prev, phone: e.target.value }))}
+                        onChange={(e) => setSellerRequest((prev) => ({ ...prev, phone: normalizePhone(e.target.value) }))}
+                        inputMode="numeric"
+                        maxLength={10}
                         disabled={isSubmittingSellerRequest}
                       />
                       <Select value={sellerRequest.idType} onValueChange={(value) => setSellerRequest((prev) => ({ ...prev, idType: value }))} disabled={isSubmittingSellerRequest}>
@@ -655,10 +683,22 @@ const SellPage = () => {
                           ))}
                         </SelectContent>
                       </Select>
+                      <Select value={formData.approval} onValueChange={(value) => setFormData({ ...formData, approval: value })} disabled={isLoading}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Approval Type *" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {approvalOptions.map((option) => (
+                            <SelectItem key={option} value={option}>
+                              {option}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <Input type="number" min="1" placeholder="Plot size (sqft) *" value={formData.sizeSqft} onChange={(e) => setFormData({ ...formData, sizeSqft: e.target.value })} disabled={isLoading} />
                       <Input type="number" min="0" placeholder="Expected price (Lakhs) *" value={formData.priceLakhs} onChange={(e) => setFormData({ ...formData, priceLakhs: e.target.value })} disabled={isLoading} />
                       <Input placeholder="Seller name *" value={formData.sellerName} onChange={(e) => setFormData({ ...formData, sellerName: e.target.value })} disabled={isLoading} />
-                      <Input placeholder="Seller phone *" value={formData.sellerPhone} onChange={(e) => setFormData({ ...formData, sellerPhone: e.target.value })} disabled={isLoading} />
+                      <Input placeholder="Seller phone *" value={formData.sellerPhone} onChange={(e) => setFormData({ ...formData, sellerPhone: normalizePhone(e.target.value) })} inputMode="numeric" maxLength={10} disabled={isLoading} />
                       <Input placeholder="Seller email *" value={formData.sellerEmail} onChange={(e) => setFormData({ ...formData, sellerEmail: e.target.value })} disabled={isLoading} />
                       <div className="md:col-span-2">
                         <button

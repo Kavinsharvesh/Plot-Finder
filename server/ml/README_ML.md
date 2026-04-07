@@ -20,7 +20,7 @@ XGBoost (Extreme Gradient Boosting) is one of the most powerful and widely used 
 3. **Cleaning:** It replaces any missing fields (like missing localities or facing directions) with `"Unknown"` and `"residential"` so the model doesn't crash on incomplete user listings.
 
 ### B. Preprocessing & Encoding
-Machine Learning models can't read text (like "Coimbatore" or "DTCP"). They only understand numbers.
+Machine Learning models can't read text (like "Coimbatore" or "DTCP Approved"). They only understand numbers.
 1. We use `LabelEncoder` from `scikit-learn`. 
 2. It loops through your categorical columns (`district`, `locality`, `plotType`, `facing`, `approvalType`) and converts them into unique numbers (e.g., Coimbatore = 0, Chennai = 1).
 3. We save these exact mappings to a file (`encoders.json`) so that when a user types "Coimbatore" on the website, we can securely translate it back to `0` before feeding it to the model.
