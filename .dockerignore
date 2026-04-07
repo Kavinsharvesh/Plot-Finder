@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.gitignore
+.env
+server/node_modules
+server/uploads
+server/.env
+server/ml/__pycache__
+server/ml/.venv
+presentation
+*.log
+npm-debug.log*

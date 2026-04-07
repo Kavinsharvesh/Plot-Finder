@@ -133,6 +133,28 @@ Optional root env:
 VITE_API_TARGET=http://localhost:5001
 ```
 
+Docker / Compose root `.env`:
+
+```env
+MONGODB_URI=your_mongodb_atlas_uri
+JWT_SECRET=your_jwt_secret
+
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=change_me
+ADMIN_NAME=PlotsFinder Admin
+FRONTEND_URL=http://localhost:8080
+
+MAPBOX_TOKEN=your_mapbox_token
+RAPIDAPI_KEY=
+APIFY_API_KEY=
+
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASS=
+MAIL_FROM=
+```
+
 Server `server/.env`:
 
 ```env
@@ -186,6 +208,23 @@ Environment keys currently used in code:
 - `MAPBOX_TOKEN`
 - `RAPIDAPI_KEY`
 - `NODE_ENV`
+
+Docker / Compose env keys:
+
+- `MONGODB_URI`
+- `JWT_SECRET`
+- `ADMIN_EMAIL`
+- `ADMIN_PASSWORD`
+- `ADMIN_NAME`
+- `FRONTEND_URL`
+- `MAPBOX_TOKEN`
+- `RAPIDAPI_KEY`
+- `APIFY_API_KEY`
+- `SMTP_HOST`
+- `SMTP_PORT`
+- `SMTP_USER`
+- `SMTP_PASS`
+- `MAIL_FROM`
 
 ## Installation
 
@@ -247,6 +286,68 @@ Frontend runs on:
 
 The frontend dev server proxies API requests to the backend, and the backend proxies Price AI requests to the Python ML service.
 
+## Docker
+
+The repository includes container files for:
+
+- frontend via [Dockerfile](Dockerfile) and [docker/nginx/default.conf](docker/nginx/default.conf)
+- backend via [server/Dockerfile](server/Dockerfile)
+- ML service via [server/ml/Dockerfile](server/ml/Dockerfile)
+- orchestration via [docker-compose.yml](docker-compose.yml)
+
+What gets containerized:
+
+- React frontend served by Nginx
+- Express backend API
+- Python XGBoost ML service
+
+What does not get containerized in the current setup:
+
+- MongoDB
+
+The app continues to use MongoDB Atlas through `MONGODB_URI`.
+
+### Docker Requirements
+
+- Docker
+- Docker Compose
+- MongoDB Atlas connection string
+
+### Docker Run
+
+Create a root `.env` file for Compose with the required values, then run:
+
+```bash
+docker compose up --build
+```
+
+Open:
+
+- `http://localhost:8080`
+
+Container ports:
+
+- frontend: `8080`
+- backend: `5001`
+- ML service: `5002`
+
+### Docker Services
+
+- `frontend`
+  serves the built React app through Nginx and proxies `/api`, `/uploads`, and `/socket.io`
+- `backend`
+  runs the Express API and connects to Atlas using `MONGODB_URI`
+- `ml`
+  runs the Flask/XGBoost prediction service and connects to Atlas using `MONGODB_URI`
+
+### Docker Notes
+
+- backend talks to ML using `http://ml:5002` inside Compose
+- frontend is served statically and does not rely on the Vite dev server in Docker
+- uploads are persisted through the `backend_uploads` Docker volume
+- Atlas must allow connections from your deployment or Docker host network
+- if `MONGODB_URI` is missing or invalid, the containers will run but users will not see live data
+
 ## Useful Scripts
 
 Frontend:
@@ -274,6 +375,13 @@ ML service:
 ```bash
 source .venv/bin/activate
 python3 server/ml/predict.py
+```
+
+Docker:
+
+```bash
+docker compose up --build
+docker compose down
 ```
 
 ## Recommendations Module
@@ -409,9 +517,13 @@ node test-api.js
 - Frontend dev server uses port `8080`
 - Backend uses port `5001`
 - Price AI Python service uses port `5002`
+- Docker frontend maps `8080 -> 80`
+- Docker backend maps `5001 -> 5001`
+- Docker ML maps `5002 -> 5002`
 - If `vite` fails to install because of version conflicts, use the versions already pinned in `package.json`
 - Recommendations depend on Atlas data being present
 - Price AI training depends on MongoDB listing data being present
+- Docker setup still depends on MongoDB Atlas unless you add a separate Mongo container
 - Maps require a valid Mapbox token
 - Email flows require SMTP env vars
 
@@ -428,6 +540,7 @@ If backend does not start:
 - confirm `server/.env` exists
 - confirm `MONGODB_URI` is valid
 - confirm port `5001` is free
+- confirm `MONGODB_URI` is set correctly in Compose if using Docker
 
 If Price AI does not start:
 
@@ -435,6 +548,13 @@ If Price AI does not start:
 - run `pip install -r server/ml/requirements.txt`
 - confirm port `5002` is free
 - confirm `MONGODB_URI` is valid if the model needs to retrain from database data
+
+If Docker containers start but no live data appears:
+
+- confirm the root `.env` used by Compose includes `MONGODB_URI`
+- confirm MongoDB Atlas network access allows the deployment or Docker host
+- confirm backend can reach Atlas from the container network
+- confirm ML can also reach Atlas if prediction retraining is needed
 
 If map features do not render:
 
@@ -481,3 +601,9 @@ npm run dev
 Then open:
 
 - `http://localhost:8080`
+
+For Docker instead:
+
+```bash
+docker compose up --build
+```

@@ -1,0 +1,53 @@
+version: "3.9"
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    environment:
+      PORT: 5001
+      NODE_ENV: production
+      ML_SERVER_URL: http://ml:5002
+      MONGODB_URI: ${MONGODB_URI}
+      JWT_SECRET: ${JWT_SECRET}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change_me}
+      ADMIN_NAME: ${ADMIN_NAME:-PlotsFinder Admin}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAPBOX_TOKEN: ${MAPBOX_TOKEN:-}
+      RAPIDAPI_KEY: ${RAPIDAPI_KEY:-}
+      APIFY_API_KEY: ${APIFY_API_KEY:-}
+    ports:
+      - "5001:5001"
+    volumes:
+      - backend_uploads:/app/uploads
+    depends_on:
+      - ml
+
+  ml:
+    build:
+      context: ./server/ml
+      dockerfile: Dockerfile
+    environment:
+      ML_PORT: 5002
+      MONGODB_URI: ${MONGODB_URI}
+    ports:
+      - "5002:5002"
+
+volumes:
+  backend_uploads:

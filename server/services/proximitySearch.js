@@ -1,5 +1,7 @@
 const OVERPASS_API_URL = 'https://overpass-api.de/api/interpreter';
-const OVERPASS_TIMEOUT_MS = 12000;
+const OVERPASS_TIMEOUT_MS = 4500;
+const PROXIMITY_CACHE_TTL_MS = 10 * 60 * 1000;
+const proximityCache = new Map();
 
 const CATEGORY_CONFIG = {
     school: {
@@ -131,6 +133,26 @@ const groupPlaces = (places) =>
         items: places.filter((place) => place.category === key),
     }));
 
+const buildCacheKey = ({ latitude, longitude, radiusKm }) =>
+    [latitude.toFixed(4), longitude.toFixed(4), Number(radiusKm).toFixed(2)].join(':');
+
+const getCachedResult = (cacheKey) => {
+    const cached = proximityCache.get(cacheKey);
+    if (!cached) return null;
+    if (Date.now() - cached.timestamp > PROXIMITY_CACHE_TTL_MS) {
+        proximityCache.delete(cacheKey);
+        return null;
+    }
+    return cached.data;
+};
+
+const setCachedResult = (cacheKey, data) => {
+    proximityCache.set(cacheKey, {
+        timestamp: Date.now(),
+        data,
+    });
+};
+
 const createEmptyProximityResult = (radiusKm, warning) => ({
     radiusKm,
     total: 0,
@@ -141,6 +163,16 @@ const createEmptyProximityResult = (radiusKm, warning) => ({
 
 const fetchNearbyPlaces = async ({ latitude, longitude, radiusKm = 5 }) => {
     const radiusMeters = Math.max(1, Math.round(radiusKm * 1000));
+    const cacheKey = buildCacheKey({ latitude, longitude, radiusKm });
+    const cached = getCachedResult(cacheKey);
+
+    if (cached) {
+        return {
+            ...cached,
+            cached: true,
+        };
+    }
+
     const query = `
         [out:json][timeout:25];
         (
@@ -174,18 +206,32 @@ const fetchNearbyPlaces = async ({ latitude, longitude, radiusKm = 5 }) => {
                 .sort((a, b) => a.distanceKm - b.distanceKm)
         );
 
-        return {
+        const result = {
             radiusKm,
             total: places.length,
             groups: groupPlaces(places),
             places,
         };
+
+        setCachedResult(cacheKey, result);
+
+        return result;
     } catch (error) {
         const warning =
             error?.name === 'AbortError'
                 ? 'Nearby places lookup timed out. Showing the plot without proximity data for now.'
                 : 'Nearby places are temporarily unavailable. Please try again shortly.';
         console.warn('Proximity lookup fallback:', error?.message || error);
+
+        const staleResult = proximityCache.get(cacheKey)?.data;
+        if (staleResult) {
+            return {
+                ...staleResult,
+                cached: true,
+                warning: 'Showing recently cached nearby places while live lookup is unavailable.',
+            };
+        }
+
         return createEmptyProximityResult(radiusKm, warning);
     } finally {
         clearTimeout(timeout);

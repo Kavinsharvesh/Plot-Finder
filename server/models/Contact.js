@@ -20,6 +20,19 @@ const contactSchema = new mongoose.Schema({
         required: [true, 'Message is required'],
         trim: true,
     },
+    requestType: {
+        type: String,
+        enum: ['general', 'callback', 'visit'],
+        default: 'general',
+    },
+    preferredDate: {
+        type: String,
+        trim: true,
+    },
+    preferredTime: {
+        type: String,
+        trim: true,
+    },
     plotId: {
         type: String,
     },
@@ -36,5 +49,6 @@ const contactSchema = new mongoose.Schema({
 contactSchema.index({ status: 1 });
 contactSchema.index({ createdAt: -1 });
 contactSchema.index({ plotId: 1 });
+contactSchema.index({ requestType: 1 });
 
 module.exports = mongoose.model('Contact', contactSchema);

@@ -86,6 +86,8 @@ interface ContactDraft {
   email: string;
   phone: string;
   message: string;
+  preferredDate: string;
+  preferredTime: string;
 }
 
 interface RoutePlotSummary {
@@ -168,6 +170,8 @@ const BuyPage = () => {
     email: "",
     phone: "",
     message: "",
+    preferredDate: "",
+    preferredTime: "",
   });
   const [isSubmittingContact, setIsSubmittingContact] = useState(false);
   const [page, setPage] = useState(1);
@@ -535,8 +539,12 @@ const BuyPage = () => {
         type === "visit"
           ? `I want to schedule a site visit for ${listing.title} in ${listing.locality}.`
           : `Please call me back about ${listing.title}.`,
+      preferredDate: "",
+      preferredTime: "",
     });
   };
+
+  const today = new Date().toISOString().split("T")[0];
 
   const submitLead = async () => {
     if (!activeContactId) return;
@@ -551,7 +559,10 @@ const BuyPage = () => {
         name: contactDraft.name.trim(),
         email: contactDraft.email.trim(),
         phone: contactDraft.phone.trim(),
-        message: `[${contactType.toUpperCase()}] ${contactDraft.message.trim()}`,
+        message: contactDraft.message.trim(),
+        requestType: contactType,
+        preferredDate: contactDraft.preferredDate,
+        preferredTime: contactDraft.preferredTime,
         plotId: activeContactId,
       });
       toast.success(contactType === "visit" ? "Visit request submitted" : "Callback request submitted");
@@ -1063,6 +1074,11 @@ const BuyPage = () => {
                                 <p className="text-sm font-semibold text-amber-300">
                                   {contactType === "visit" ? "Schedule Site Visit" : "Request Callback"}
                                 </p>
+                                <p className="text-xs text-slate-500">
+                                  {contactType === "visit"
+                                    ? "Choose your preferred visit date and time."
+                                    : "Choose your preferred callback date and time."}
+                                </p>
                                 <div className="grid md:grid-cols-2 gap-2">
                                   <Input
                                     placeholder="Your Name"
@@ -1087,6 +1103,21 @@ const BuyPage = () => {
                                     value={contactDraft.message}
                                     onChange={(e) => setContactDraft((prev) => ({ ...prev, message: e.target.value }))}
                                     className="border-slate-200 bg-white text-foreground md:col-span-2"
+                                  />
+                                  <Input
+                                    type="date"
+                                    min={today}
+                                    aria-label={contactType === "visit" ? "Preferred visit date" : "Preferred callback date"}
+                                    value={contactDraft.preferredDate}
+                                    onChange={(e) => setContactDraft((prev) => ({ ...prev, preferredDate: e.target.value }))}
+                                    className="border-slate-200 bg-white text-foreground"
+                                  />
+                                  <Input
+                                    type="time"
+                                    aria-label={contactType === "visit" ? "Preferred visit time" : "Preferred callback time"}
+                                    value={contactDraft.preferredTime}
+                                    onChange={(e) => setContactDraft((prev) => ({ ...prev, preferredTime: e.target.value }))}
+                                    className="border-slate-200 bg-white text-foreground"
                                   />
                                 </div>
                                 <div className="flex gap-2 justify-end">

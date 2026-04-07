@@ -6,15 +6,23 @@ const { paginate } = require('../utils/pagination');
 
 const router = express.Router();
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
+const REQUEST_TYPES = new Set(['general', 'callback', 'visit']);
 
 // POST /api/contact — submit an inquiry
 router.post('/', async (req, res) => {
     try {
-        const { name, email, phone, message, plotId } = req.body;
+        const { name, email, phone, message, plotId, requestType = 'general', preferredDate, preferredTime } = req.body;
         const normalizedEmail = String(email || '').trim().toLowerCase();
+        const normalizedRequestType = String(requestType || 'general').trim().toLowerCase();
+        const normalizedPreferredDate = String(preferredDate || '').trim();
+        const normalizedPreferredTime = String(preferredTime || '').trim();
 
         if (!normalizedEmail || !EMAIL_REGEX.test(normalizedEmail)) {
             return res.status(400).json({ message: 'Please enter a valid buyer email address' });
+        }
+
+        if (!REQUEST_TYPES.has(normalizedRequestType)) {
+            return res.status(400).json({ message: 'Invalid request type' });
         }
 
         const buyer = await User.findOne({ email: normalizedEmail }).select('_id');
@@ -27,11 +35,18 @@ router.post('/', async (req, res) => {
             email: normalizedEmail,
             phone,
             message,
+            requestType: normalizedRequestType,
+            preferredDate: normalizedPreferredDate,
+            preferredTime: normalizedPreferredTime,
             plotId,
         });
 
         res.status(201).json({
-            message: 'Your inquiry has been submitted successfully! We will get back to you soon.',
+            message: normalizedRequestType === 'visit'
+                ? 'Your site visit request has been submitted successfully.'
+                : normalizedRequestType === 'callback'
+                    ? 'Your callback request has been submitted successfully.'
+                    : 'Your inquiry has been submitted successfully! We will get back to you soon.',
             contact,
         });
     } catch (error) {

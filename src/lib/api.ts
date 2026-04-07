@@ -848,6 +848,9 @@ export const submitContact = async (data: {
     email: string;
     phone?: string;
     message: string;
+    requestType?: 'general' | 'callback' | 'visit';
+    preferredDate?: string;
+    preferredTime?: string;
     plotId?: string;
 }) => {
     const res = await fetch(`${API_BASE}/contact`, {
