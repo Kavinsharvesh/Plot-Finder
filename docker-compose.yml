@@ -3,6 +3,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5000}
     ports:
       - "8080:80"
     depends_on:
@@ -14,26 +17,14 @@ services:
     build:
       context: ./server
       dockerfile: Dockerfile
+    env_file:
+      - ./server/.env
     environment:
-      PORT: 5001
       NODE_ENV: production
-      ML_SERVER_URL: http://ml:5002
-      MONGODB_URI: ${MONGODB_URI}
-      JWT_SECRET: ${JWT_SECRET}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change_me}
-      ADMIN_NAME: ${ADMIN_NAME:-PlotsFinder Admin}
+      ML_SERVER_URL: http://ml:8000
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASS: ${SMTP_PASS:-}
-      MAIL_FROM: ${MAIL_FROM:-}
-      MAPBOX_TOKEN: ${MAPBOX_TOKEN:-}
-      RAPIDAPI_KEY: ${RAPIDAPI_KEY:-}
-      APIFY_API_KEY: ${APIFY_API_KEY:-}
     ports:
-      - "5001:5001"
+      - "5000:5000"
     volumes:
       - backend_uploads:/app/uploads
     depends_on:
@@ -45,11 +36,10 @@ services:
     build:
       context: ./server/ml
       dockerfile: Dockerfile
-    environment:
-      ML_PORT: 5002
-      MONGODB_URI: ${MONGODB_URI}
+    env_file:
+      - ./server/ml/.env
     ports:
-      - "5002:5002"
+      - "8000:8000"
     restart: unless-stopped
 
 volumes:

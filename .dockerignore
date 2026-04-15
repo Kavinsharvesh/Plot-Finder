@@ -3,6 +3,7 @@ dist
 .git
 .gitignore
 .env
+server/ml/.env
 server/node_modules
 server/uploads
 server/.env
