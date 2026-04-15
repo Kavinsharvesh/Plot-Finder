@@ -1,735 +1,440 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { motion } from "framer-motion";
-import { Link, useNavigate } from "react-router-dom";
-import {
-    User, Mail, Phone, Shield, MapPin, Edit3, Save, X, Loader2,
-    Heart, FileText, MessageSquare, LogOut, Lock, ChevronRight, Eye, Trash2,
-    Clock, CheckCircle, XCircle, AlertCircle, LayoutDashboard, ImagePlus, Scale
-} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Bell, CheckCircle2, Clock3, FileText, Heart, LayoutDashboard, Loader2, LogOut, Mail, MapPin, MessageSquare, Search, Shield, Sparkles, TrendingUp } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-    isAuthenticated, fetchProfile, updateProfile,
-    changePassword, fetchMyListings, fetchFavorites, clearAuth, toggleFavorite, uploadProfileImage
+  clearAuth,
+  fetchUserSpace,
+  isAuthenticated,
+  markMyListingSold,
+  markNotificationRead,
+  respondToContact,
+  type UserSpaceData,
 } from "@/lib/api";
-import { getCompareIds, getCompareLimit, getCompareUpdatedEventName, toggleCompareId } from "@/lib/compare";
 import { toast } from "sonner";
 
-interface UserProfile {
-    _id: string;
-    name: string;
-    email: string;
-    phone?: string;
-    role: string;
-    avatar?: string;
-    createdAt: string;
-    favorites?: string[];
-}
-
-interface MyListing {
-    _id: string;
-    title: string;
-    district: string;
-    locality: string;
-    plotType: string;
-    sizeSqft: number;
-    priceLakhs: number;
-    status: "pending" | "approved" | "rejected";
-    createdAt: string;
-    views?: number;
-    inquiries?: number;
-    imageUrl?: string;
-    images?: string[];
-}
-
-const statusConfig = {
-    pending: { icon: Clock, color: "text-amber-500", bg: "bg-amber-500/10", border: "border-amber-500/30", label: "Under Review" },
-    approved: { icon: CheckCircle, color: "text-emerald-500", bg: "bg-emerald-500/10", border: "border-emerald-500/30", label: "Live" },
-    rejected: { icon: XCircle, color: "text-red-500", bg: "bg-red-500/10", border: "border-red-500/30", label: "Rejected" },
-};
-
-const avatarFallbackStyle = {
-    backgroundImage:
-        "linear-gradient(145deg, rgba(251,191,36,1) 0%, rgba(245,158,11,1) 58%, rgba(17,24,39,1) 100%)",
-};
+const formatRole = (role?: string) => (role === "seller" ? "Seller Space" : role === "admin" ? "Admin Space" : "Buyer Space");
 
 const DashboardPage = () => {
-    const navigate = useNavigate();
-    const [profile, setProfile] = useState<UserProfile | null>(null);
-    const [myListings, setMyListings] = useState<MyListing[]>([]);
-    const [favorites, setFavorites] = useState<MyListing[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isEditing, setIsEditing] = useState(false);
-    const [isSaving, setIsSaving] = useState(false);
-    const [editForm, setEditForm] = useState({ name: "", email: "", phone: "" });
-    const [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
-    const [isChangingPassword, setIsChangingPassword] = useState(false);
-    const [activeTab, setActiveTab] = useState("overview");
-    const [compareIds, setCompareIds] = useState<string[]>([]);
-    const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [space, setSpace] = useState<UserSpaceData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const activeTab = searchParams.get("tab") || "overview";
 
-    useEffect(() => {
-        if (!isAuthenticated()) {
-            navigate("/login?redirect=/dashboard");
-            return;
-        }
-        loadData();
-    }, []);
+  const loadSpace = async () => {
+    setLoading(true);
+    try {
+      const data = await fetchUserSpace();
+      setSpace(data);
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Failed to load dashboard");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    useEffect(() => {
-        setCompareIds(getCompareIds());
-        const syncCompare = (event: Event) => {
-            const nextIds = (event as CustomEvent<string[]>).detail;
-            setCompareIds(Array.isArray(nextIds) ? nextIds : getCompareIds());
-        };
-        window.addEventListener(getCompareUpdatedEventName(), syncCompare as EventListener);
-        return () => window.removeEventListener(getCompareUpdatedEventName(), syncCompare as EventListener);
-    }, []);
+  useEffect(() => {
+    if (!isAuthenticated()) {
+      navigate("/login?redirect=/dashboard");
+      return;
+    }
+    void loadSpace();
+  }, [navigate]);
 
-    const loadData = async () => {
-        setIsLoading(true);
-        try {
-            const [profileData, listingsData, favoritesData] = await Promise.allSettled([
-                fetchProfile(),
-                fetchMyListings(),
-                fetchFavorites(),
-            ]);
+  const profile = space?.profile;
+  const isSeller = profile?.role === "seller" || profile?.role === "admin";
+  const buyer = space?.buyer;
+  const seller = space?.seller;
 
-            if (profileData.status === "fulfilled") {
-                setProfile(profileData.value);
-                setEditForm({
-                    name: profileData.value.name || "",
-                    email: profileData.value.email || "",
-                    phone: profileData.value.phone || "",
-                });
-            }
-            if (listingsData.status === "fulfilled") {
-                setMyListings(Array.isArray(listingsData.value) ? listingsData.value : []);
-            }
-            if (favoritesData.status === "fulfilled") {
-                setFavorites(Array.isArray(favoritesData.value) ? favoritesData.value : []);
-            }
-        } catch (error) {
-            console.error("Dashboard load error:", error);
-        } finally {
-            setIsLoading(false);
-        }
-    };
+  const summaryCards = useMemo(() => {
+    if (!space) return [];
+    const base = [
+      { label: "Saved plots", value: buyer?.summary.totalSavedPlots ?? 0, icon: Heart },
+      { label: "Contacted plots", value: buyer?.summary.totalContactedPlots ?? 0, icon: MessageSquare },
+      { label: "Unread alerts", value: buyer?.summary.unreadNotifications ?? 0, icon: Bell },
+    ];
 
-    const handleSaveProfile = async () => {
-        if (!editForm.name.trim()) {
-            toast.error("Name is required");
-            return;
-        }
-        setIsSaving(true);
-        try {
-            const updated = await updateProfile(editForm);
-            setProfile((prev) => (prev ? { ...prev, ...updated } : prev));
-            setIsEditing(false);
-            toast.success("Profile updated successfully");
-        } catch (error: any) {
-            toast.error(error.message || "Failed to update profile");
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    const handleChangePassword = async () => {
-        if (!passwordForm.currentPassword || !passwordForm.newPassword) {
-            toast.error("Please fill all password fields");
-            return;
-        }
-        if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-            toast.error("New passwords do not match");
-            return;
-        }
-        if (passwordForm.newPassword.length < 6) {
-            toast.error("Password must be at least 6 characters");
-            return;
-        }
-        setIsChangingPassword(true);
-        try {
-            await changePassword({
-                currentPassword: passwordForm.currentPassword,
-                newPassword: passwordForm.newPassword,
-            });
-            toast.success("Password changed successfully");
-            setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
-        } catch (error: any) {
-            toast.error(error.message || "Failed to change password");
-        } finally {
-            setIsChangingPassword(false);
-        }
-    };
-
-    const openAvatarPicker = () => {
-        avatarInputRef.current?.click();
-    };
-
-    const handleAvatarUpload = async (e: ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        e.target.value = "";
-        if (!file) return;
-        try {
-            if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-                toast.error("Only JPG, PNG, and WebP images are allowed");
-                return;
-            }
-
-            if (file.size > 10 * 1024 * 1024) {
-                toast.error("Image must be smaller than 10MB");
-                return;
-            }
-
-            const result = await uploadProfileImage(file);
-            if (result.imageUrl) {
-                await updateProfile({ avatar: result.imageUrl, profileImage: result.imageUrl });
-                setProfile((prev) => (prev ? { ...prev, avatar: result.imageUrl } : prev));
-                toast.success("Avatar updated");
-            }
-        } catch (error: any) {
-            toast.error(error.message || "Failed to upload avatar");
-        }
-    };
-
-    const handleRemoveAvatar = async () => {
-        if (!profile?.avatar) {
-            toast.error("No profile photo to remove");
-            return;
-        }
-
-        try {
-            await updateProfile({ avatar: "", profileImage: "" });
-            setProfile((prev) => (prev ? { ...prev, avatar: "" } : prev));
-            toast.success("Profile photo removed");
-        } catch (error: any) {
-            toast.error(error.message || "Failed to remove avatar");
-        }
-    };
-
-    const handleLogout = () => {
-        clearAuth();
-        navigate("/");
-        toast.success("Logged out successfully");
-    };
-
-    const handleToggleFavorite = async (listingId: string) => {
-        try {
-            await toggleFavorite(listingId);
-            setFavorites((current) => current.filter((item) => item._id !== listingId));
-            toast.success("Removed from wishlist");
-        } catch (error: any) {
-            toast.error(error.message || "Failed to update wishlist");
-        }
-    };
-
-    const handleToggleCompare = (listingId: string) => {
-        const result = toggleCompareId(listingId);
-        if (result.limitReached) {
-            toast.error(`Compare supports up to ${getCompareLimit()} listings.`);
-            return;
-        }
-        setCompareIds(result.ids);
-        toast.success(result.added ? "Added to compare" : "Removed from compare");
-    };
-
-    const listingStats = {
-        total: myListings.length,
-        pending: myListings.filter((l) => l.status === "pending").length,
-        approved: myListings.filter((l) => l.status === "approved").length,
-        rejected: myListings.filter((l) => l.status === "rejected").length,
-    };
-
-    if (isLoading) {
-        return (
-            <div className="min-h-screen bg-[#f4f4f4]">
-                <Header />
-                <div className="pt-20 md:pt-24 flex items-center justify-center min-h-[60vh]">
-                    <div className="text-center space-y-4">
-                        <Loader2 className="w-10 h-10 animate-spin text-amber-500 mx-auto" />
-                        <p className="text-muted-foreground">Loading your dashboard...</p>
-                    </div>
-                </div>
-            </div>
-        );
+    if (isSeller) {
+      base.push(
+        { label: "My listings", value: seller?.summary.totalListings ?? 0, icon: FileText },
+        { label: "Total views", value: seller?.summary.totalViews ?? 0, icon: TrendingUp },
+        { label: "Buyer requests", value: seller?.summary.totalBuyerInterests ?? 0, icon: Sparkles },
+      );
     }
 
+    return base;
+  }, [buyer, isSeller, seller, space]);
+
+  const handleLogout = () => {
+    clearAuth();
+    navigate("/");
+  };
+
+  const handleMarkRead = async (notificationId: string) => {
+    try {
+      await markNotificationRead(notificationId);
+      await loadSpace();
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Failed to update notification");
+    }
+  };
+
+  const handleMarkSold = async (listingId: string) => {
+    try {
+      await markMyListingSold(listingId);
+      toast.success("Listing marked as sold");
+      await loadSpace();
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Failed to update listing");
+    }
+  };
+
+  const handleRespond = async (contactId: string) => {
+    const responseMessage = (replyDrafts[contactId] || "").trim();
+    if (!responseMessage) {
+      toast.error("Enter a reply before sending");
+      return;
+    }
+
+    try {
+      await respondToContact(contactId, { responseMessage, status: "responded" });
+      toast.success("Buyer request updated");
+      setReplyDrafts((current) => ({ ...current, [contactId]: "" }));
+      await loadSpace();
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Failed to send reply");
+    }
+  };
+
+  if (loading) {
     return (
-        <div className="min-h-screen bg-[#f4f4f4]">
-            <Header />
-
-            {/* Dashboard Hero */}
-            <section className="pt-20 pb-0">
-                <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 py-10 border-b-4 border-amber-400">
-                    <div className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8">
-                        <div className="flex flex-col md:flex-row items-start gap-6">
-                            {/* Avatar */}
-                            <div className="flex flex-col items-center gap-3 md:pt-1">
-                                <button
-                                    type="button"
-                                    onClick={openAvatarPicker}
-                                    className="relative group w-20 h-20 rounded-2xl overflow-hidden flex items-center justify-center shadow-[0_16px_30px_rgba(0,0,0,0.35)] border border-amber-300/40 focus:outline-none focus:ring-2 focus:ring-amber-400/60 focus:ring-offset-2 focus:ring-offset-slate-900"
-                                    style={profile?.avatar ? undefined : avatarFallbackStyle}
-                                    aria-label="Change profile photo"
-                                    title="Change profile photo"
-                                >
-                                    {!profile?.avatar && (
-                                        <div className="absolute inset-0 opacity-75 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.12),transparent_35%),radial-gradient(circle_at_bottom_right,rgba(251,191,36,0.28),transparent_45%)]" />
-                                    )}
-                                    {profile?.avatar ? (
-                                        <img src={profile.avatar} alt="Avatar" className="w-full h-full object-cover" />
-                                    ) : (
-                                        <span className="relative z-10 text-3xl font-black text-slate-950 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]">
-                                            {profile?.name?.charAt(0).toUpperCase() || "U"}
-                                        </span>
-                                    )}
-                                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-opacity group-hover:bg-black/35 group-hover:opacity-100">
-                                        <ImagePlus className="h-5 w-5 text-white" />
-                                    </span>
-                                </button>
-                                <input
-                                    ref={avatarInputRef}
-                                    type="file"
-                                    accept="image/jpeg,image/png,image/webp"
-                                    className="hidden"
-                                    onChange={handleAvatarUpload}
-                                />
-                                <Button
-                                    type="button"
-                                    size="icon"
-                                    className="h-8 w-8 rounded-full bg-amber-500/20 text-amber-400 hover:bg-amber-500/30 border border-amber-500/30"
-                                    onClick={() => void handleRemoveAvatar()}
-                                    disabled={!profile?.avatar}
-                                    aria-label="Remove profile photo"
-                                    title="Remove profile photo"
-                                >
-                                    <Trash2 className="w-4 h-4" />
-                                </Button>
-                            </div>
-
-                            {/* Info */}
-                            <div className="flex-1">
-                                <h1 className="text-2xl md:text-3xl font-bold text-white">
-                                    Welcome back, {profile?.name || "User"}
-                                </h1>
-                                <p className="text-white/60 mt-1 flex items-center gap-2 text-sm">
-                                    <Mail className="w-4 h-4" /> {profile?.email}
-                                    {profile?.role === "admin" && (
-                                        <span className="ml-2 bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded-full text-xs font-semibold">
-                                            ADMIN
-                                        </span>
-                                    )}
-                                </p>
-                                <p className="text-white/40 text-xs mt-1">
-                                    Member since {profile?.createdAt ? new Date(profile.createdAt).toLocaleDateString("en-IN", { month: "long", year: "numeric" }) : "N/A"}
-                                </p>
-                            </div>
-
-                            {/* Actions */}
-                            <div className="flex gap-2 md:self-start md:pt-1">
-                                {profile?.role === "admin" && (
-                                    <Link to="/admin">
-                                        <Button className="bg-amber-500/20 text-amber-400 hover:bg-amber-500/30 border border-amber-500/30">
-                                            <LayoutDashboard className="w-4 h-4 mr-2" /> Admin Panel
-                                        </Button>
-                                    </Link>
-                                )}
-                                <Button className="bg-amber-500/20 text-amber-400 hover:bg-amber-500/30 border border-amber-500/30" onClick={handleLogout}>
-                                    <LogOut className="w-4 h-4 mr-2" /> Logout
-                                </Button>
-                            </div>
-                        </div>
-
-                        {/* Quick Stats */}
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8">
-                            {[
-                                { label: "My Listings", value: listingStats.total, icon: FileText, color: "text-blue-400" },
-                                { label: "Live Plots", value: listingStats.approved, icon: CheckCircle, color: "text-emerald-400" },
-                                { label: "Under Review", value: listingStats.pending, icon: Clock, color: "text-amber-400" },
-                                { label: "Saved Plots", value: favorites.length, icon: Heart, color: "text-rose-400" },
-                            ].map((stat, i) => (
-                                <motion.div
-                                    key={i}
-                                    initial={{ opacity: 0, y: 20 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: i * 0.1 }}
-                                    className="bg-white/5 backdrop-blur-sm rounded-xl p-4 border border-white/10"
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <stat.icon className={`w-5 h-5 ${stat.color}`} />
-                                        <div>
-                                            <p className="text-2xl font-bold text-white">{stat.value}</p>
-                                            <p className="text-xs text-white/50">{stat.label}</p>
-                                        </div>
-                                    </div>
-                                </motion.div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* Dashboard Content */}
-            <section className="w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 py-8">
-                <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                    <TabsList className="w-full md:w-auto grid grid-cols-4 md:inline-flex bg-white border border-slate-200 rounded-xl p-1 mb-6">
-                        <TabsTrigger value="overview" className="rounded-lg data-[state=active]:bg-slate-900 data-[state=active]:text-white">
-                            <User className="w-4 h-4 mr-2 hidden sm:block" /> Profile
-                        </TabsTrigger>
-                        <TabsTrigger value="listings" className="rounded-lg data-[state=active]:bg-slate-900 data-[state=active]:text-white">
-                            <FileText className="w-4 h-4 mr-2 hidden sm:block" /> Listings
-                        </TabsTrigger>
-                        <TabsTrigger value="favorites" className="rounded-lg data-[state=active]:bg-slate-900 data-[state=active]:text-white">
-                            <Heart className="w-4 h-4 mr-2 hidden sm:block" /> Wishlist
-                        </TabsTrigger>
-                        <TabsTrigger value="security" className="rounded-lg data-[state=active]:bg-slate-900 data-[state=active]:text-white">
-                            <Shield className="w-4 h-4 mr-2 hidden sm:block" /> Security
-                        </TabsTrigger>
-                    </TabsList>
-
-                    {/* Profile Tab */}
-                    <TabsContent value="overview">
-                        <Card className="border-slate-200">
-                            <CardHeader className="flex flex-row items-center justify-between">
-                                <CardTitle className="text-lg">Personal Information</CardTitle>
-                                {!isEditing ? (
-                                    <Button variant="outline" size="sm" onClick={() => setIsEditing(true)}>
-                                        <Edit3 className="w-4 h-4 mr-2" /> Edit
-                                    </Button>
-                                ) : (
-                                    <div className="flex gap-2">
-                                        <Button variant="outline" size="sm" onClick={() => setIsEditing(false)}>
-                                            <X className="w-4 h-4 mr-2" /> Cancel
-                                        </Button>
-                                        <Button size="sm" className="bg-amber-500 hover:bg-amber-600 text-white" onClick={handleSaveProfile} disabled={isSaving}>
-                                            {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-                                            Save
-                                        </Button>
-                                    </div>
-                                )}
-                            </CardHeader>
-                            <CardContent>
-                                <div className="grid md:grid-cols-2 gap-6">
-                                    <div>
-                                        <label className="text-sm font-medium text-muted-foreground mb-2 block">Full Name</label>
-                                        {isEditing ? (
-                                            <Input
-                                                value={editForm.name}
-                                                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                                            />
-                                        ) : (
-                                            <p className="text-lg font-medium flex items-center gap-2">
-                                                <User className="w-4 h-4 text-muted-foreground" /> {profile?.name}
-                                            </p>
-                                        )}
-                                    </div>
-                                    <div>
-                                        <label className="text-sm font-medium text-muted-foreground mb-2 block">Email Address</label>
-                                        {isEditing ? (
-                                            <Input
-                                                type="email"
-                                                value={editForm.email}
-                                                onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                                            />
-                                        ) : (
-                                            <p className="text-lg font-medium flex items-center gap-2">
-                                                <Mail className="w-4 h-4 text-muted-foreground" /> {profile?.email}
-                                            </p>
-                                        )}
-                                    </div>
-                                    <div>
-                                        <label className="text-sm font-medium text-muted-foreground mb-2 block">Phone Number</label>
-                                        {isEditing ? (
-                                            <Input
-                                                type="tel"
-                                                value={editForm.phone}
-                                                onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                                            />
-                                        ) : (
-                                            <p className="text-lg font-medium flex items-center gap-2">
-                                                <Phone className="w-4 h-4 text-muted-foreground" /> {profile?.phone || "Not provided"}
-                                            </p>
-                                        )}
-                                    </div>
-                                    <div>
-                                        <label className="text-sm font-medium text-muted-foreground mb-2 block">Account Role</label>
-                                        <p className="text-lg font-medium flex items-center gap-2">
-                                            <Shield className="w-4 h-4 text-muted-foreground" />
-                                            <span className="capitalize">{profile?.role}</span>
-                                        </p>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </TabsContent>
-
-                    {/* Listings Tab */}
-                    <TabsContent value="listings">
-                        <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                                <h2 className="text-xl font-bold">My Listings ({myListings.length})</h2>
-                                <Link to="/sell">
-                                    <Button className="bg-amber-500 hover:bg-amber-600 text-white">
-                                        <FileText className="w-4 h-4 mr-2" /> Post New Listing
-                                    </Button>
-                                </Link>
-                            </div>
-
-                            {myListings.length === 0 ? (
-                                <Card className="border-slate-200">
-                                    <CardContent className="py-16 text-center">
-                                        <FileText className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                                        <h3 className="text-lg font-semibold mb-2">No listings yet</h3>
-                                        <p className="text-muted-foreground mb-4">Start selling your plots on PlotsFinder</p>
-                                        <Link to="/sell">
-                                            <Button className="bg-amber-500 hover:bg-amber-600 text-white">
-                                                Post Your First Listing
-                                            </Button>
-                                        </Link>
-                                    </CardContent>
-                                </Card>
-                            ) : (
-                                myListings.map((listing, index) => {
-                                    const config = statusConfig[listing.status];
-                                    const StatusIcon = config.icon;
-                                    return (
-                                        <motion.div
-                                            key={listing._id}
-                                            initial={{ opacity: 0, y: 10 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            transition={{ delay: index * 0.05 }}
-                                        >
-                                            <Card className="border-slate-200 overflow-hidden hover:shadow-md transition-shadow">
-                                                <CardContent className="p-0">
-                                                    <div className="flex flex-col md:flex-row">
-                                                        {/* Image */}
-                                                        <div className="w-full md:w-48 h-40 md:h-auto bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center relative overflow-hidden">
-                                                            {listing.imageUrl || (listing.images && listing.images.length > 0) ? (
-                                                                <img
-                                                                    src={listing.imageUrl || listing.images?.[0]}
-                                                                    alt={listing.title}
-                                                                    className="w-full h-full object-cover"
-                                                                />
-                                                            ) : (
-                                                                <MapPin className="w-8 h-8 text-slate-400" />
-                                                            )}
-                                                            <span className={`absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold ${config.bg} ${config.color} ${config.border} border`}>
-                                                                <StatusIcon className="w-3 h-3" /> {config.label}
-                                                            </span>
-                                                        </div>
-
-                                                        {/* Details */}
-                                                        <div className="flex-1 p-4">
-                                                            <div className="flex items-start justify-between gap-3">
-                                                                <div>
-                                                                    <Link to={`/plot/${listing._id}`} className="text-lg font-bold hover:text-amber-600 transition-colors">
-                                                                        {listing.title}
-                                                                    </Link>
-                                                                    <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
-                                                                        <MapPin className="w-3.5 h-3.5" />
-                                                                        {listing.locality}, {listing.district}
-                                                                    </p>
-                                                                </div>
-                                                                <p className="text-xl font-bold text-amber-600 whitespace-nowrap">
-                                                                    ?{listing.priceLakhs} L
-                                                                </p>
-                                                            </div>
-
-                                                            <div className="flex flex-wrap gap-4 mt-3 text-sm text-muted-foreground">
-                                                                <span>{listing.sizeSqft} sqft</span>
-                                                                <span className="capitalize">{listing.plotType}</span>
-                                                                <span className="flex items-center gap-1">
-                                                                    <Eye className="w-3.5 h-3.5" /> {listing.views || 0} views
-                                                                </span>
-                                                                <span className="flex items-center gap-1">
-                                                                    <MessageSquare className="w-3.5 h-3.5" /> {listing.inquiries || 0} inquiries
-                                                                </span>
-                                                                <span className="flex items-center gap-1">
-                                                                    <Clock className="w-3.5 h-3.5" /> {new Date(listing.createdAt).toLocaleDateString("en-IN")}
-                                                                </span>
-                                                            </div>
-
-                                                            <div className="flex gap-2 mt-3 justify-end">
-                                                                <Button
-                                                                    variant="outline"
-                                                                    size="sm"
-                                                                    onClick={() => navigate(`/plot/${listing._id}`)}
-                                                                >
-                                                                    View <ChevronRight className="w-3 h-3 ml-1" />
-                                                                </Button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </CardContent>
-                                            </Card>
-                                        </motion.div>
-                                    );
-                                })
-                            )}
-                        </div>
-                    </TabsContent>
-
-                    {/* Favorites Tab */}
-                    <TabsContent value="favorites">
-                        <div className="space-y-4">
-                            <h2 className="text-xl font-bold">Saved Properties ({favorites.length})</h2>
-
-                            {favorites.length === 0 ? (
-                                <Card className="border-slate-200">
-                                    <CardContent className="py-16 text-center">
-                                        <Heart className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                                        <h3 className="text-lg font-semibold mb-2">No saved plots yet</h3>
-                                        <p className="text-muted-foreground mb-4">Browse plots and add them to your wishlist</p>
-                                        <Link to="/buy">
-                                            <Button className="bg-amber-500 hover:bg-amber-600 text-white">
-                                                Browse Plots
-                                            </Button>
-                                        </Link>
-                                    </CardContent>
-                                </Card>
-                            ) : (
-                                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                    {favorites.map((listing, index: number) => (
-                                        <motion.div
-                                            key={listing._id}
-                                            initial={{ opacity: 0, scale: 0.95 }}
-                                            animate={{ opacity: 1, scale: 1 }}
-                                            transition={{ delay: index * 0.05 }}
-                                        >
-                                            <Card className="border-slate-200 overflow-hidden hover:shadow-md transition-shadow">
-                                                <div className="h-40 bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center">
-                                                    {listing.imageUrl ? (
-                                                        <img src={listing.imageUrl} alt={listing.title} className="w-full h-full object-cover" />
-                                                    ) : (
-                                                        <MapPin className="w-8 h-8 text-slate-400" />
-                                                    )}
-                                                </div>
-                                                <CardContent className="p-4">
-                                                    <h3 className="font-bold line-clamp-1">{listing.title}</h3>
-                                                    <p className="text-sm text-muted-foreground mt-1">{listing.locality}, {listing.district}</p>
-                                                    <p className="text-xl font-bold text-amber-600 mt-2">?{listing.priceLakhs} L</p>
-                                                    <div className="mt-3 grid grid-cols-2 gap-2">
-                                                        <Button
-                                                            variant="outline"
-                                                            size="sm"
-                                                            className="w-full"
-                                                            onClick={() => navigate(`/plot/${listing._id}`)}
-                                                        >
-                                                            View Details
-                                                        </Button>
-                                                        <Button
-                                                            variant="outline"
-                                                            size="sm"
-                                                            className="w-full"
-                                                            onClick={() => navigate(`/map?plotId=${listing._id}`)}
-                                                        >
-                                                            View on Map
-                                                        </Button>
-                                                    </div>
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        className="mt-3 w-full"
-                                                        onClick={() => handleToggleCompare(listing._id)}
-                                                    >
-                                                        <Scale className="mr-2 h-4 w-4" />
-                                                        {compareIds.includes(listing._id) ? "Remove from Compare" : "Add to Compare"}
-                                                    </Button>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        className="mt-3 w-full text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                                                        onClick={() => void handleToggleFavorite(listing._id)}
-                                                    >
-                                                        Remove from Wishlist
-                                                    </Button>
-                                                </CardContent>
-                                            </Card>
-                                        </motion.div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </TabsContent>
-
-                    {/* Security Tab */}
-                    <TabsContent value="security">
-                        <Card className="border-slate-200">
-                            <CardHeader>
-                                <CardTitle className="text-lg flex items-center gap-2">
-                                    <Lock className="w-5 h-5" /> Change Password
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="max-w-md space-y-4">
-                                    <div>
-                                        <label className="text-sm font-medium mb-2 block">Current Password</label>
-                                        <Input
-                                            type="password"
-                                            placeholder="Enter current password"
-                                            value={passwordForm.currentPassword}
-                                            onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="text-sm font-medium mb-2 block">New Password</label>
-                                        <Input
-                                            type="password"
-                                            placeholder="Enter new password (min 6 chars)"
-                                            value={passwordForm.newPassword}
-                                            onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="text-sm font-medium mb-2 block">Confirm New Password</label>
-                                        <Input
-                                            type="password"
-                                            placeholder="Confirm new password"
-                                            value={passwordForm.confirmPassword}
-                                            onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
-                                        />
-                                    </div>
-                                    <Button
-                                        className="bg-amber-500 hover:bg-amber-600 text-white"
-                                        onClick={handleChangePassword}
-                                        disabled={isChangingPassword}
-                                    >
-                                        {isChangingPassword ? (
-                                            <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Changing...</>
-                                        ) : (
-                                            <><Lock className="w-4 h-4 mr-2" /> Update Password</>
-                                        )}
-                                    </Button>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                        <Card className="border-slate-200 mt-4">
-                            <CardHeader>
-                                <CardTitle className="text-lg flex items-center gap-2 text-red-600">
-                                    <AlertCircle className="w-5 h-5" /> Danger Zone
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <p className="text-sm text-muted-foreground mb-4">
-                                    Once you log out, you will need to sign in again to access your account.
-                                </p>
-                                <Button variant="outline" className="border-red-300 text-red-600 hover:bg-red-50" onClick={handleLogout}>
-                                    <LogOut className="w-4 h-4 mr-2" /> Sign Out
-                                </Button>
-                            </CardContent>
-                        </Card>
-                    </TabsContent>
-                </Tabs>
-            </section>
-
-            <Footer />
+      <div className="min-h-screen bg-[#f4f4f4]">
+        <Header />
+        <div className="flex min-h-[60vh] items-center justify-center pt-24">
+          <div className="text-center">
+            <Loader2 className="mx-auto h-10 w-10 animate-spin text-amber-500" />
+            <p className="mt-3 text-sm text-muted-foreground">Loading your space...</p>
+          </div>
         </div>
+      </div>
     );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f4f4f4]">
+      <Header />
+
+      <section className="pt-20">
+        <div className="border-b-4 border-amber-400 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-800 py-10">
+          <div className="mx-auto w-full max-w-[1400px] px-4 md:px-6 lg:px-8">
+            <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
+              <div>
+                <p className="text-xs uppercase tracking-[0.24em] text-amber-300">{formatRole(profile?.role)}</p>
+                <h1 className="mt-3 text-3xl font-bold text-white">{profile?.name || "My Space"}</h1>
+                <p className="mt-2 flex items-center gap-2 text-sm text-white/70">
+                  <Mail className="h-4 w-4" /> {profile?.email}
+                </p>
+                <p className="mt-1 text-sm text-white/50">
+                  {profile?.roleLabel || "Buyer"} dashboard with wishlist, contact history, and listing analytics.
+                </p>
+              </div>
+
+              <div className="flex gap-2">
+                {profile?.role === "admin" && (
+                  <Link to="/admin">
+                    <Button className="border border-amber-400/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20">
+                      <LayoutDashboard className="mr-2 h-4 w-4" /> Admin
+                    </Button>
+                  </Link>
+                )}
+                <Button className="border border-white/20 bg-white/10 text-white hover:bg-white/20" onClick={handleLogout}>
+                  <LogOut className="mr-2 h-4 w-4" /> Logout
+                </Button>
+              </div>
+            </div>
+
+            <div className="mt-8 grid gap-4 md:grid-cols-3 xl:grid-cols-6">
+              {summaryCards.map((item) => (
+                <div key={item.label} className="rounded-2xl border border-white/10 bg-white/5 p-4 text-white">
+                  <item.icon className="h-5 w-5 text-amber-300" />
+                  <p className="mt-3 text-2xl font-bold">{item.value}</p>
+                  <p className="text-xs text-white/60">{item.label}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto w-full max-w-[1400px] px-4 py-8 md:px-6 lg:px-8">
+        <Tabs value={activeTab} onValueChange={(value) => setSearchParams({ tab: value })}>
+          <TabsList className={`grid w-full rounded-xl border border-slate-200 bg-white p-1 ${isSeller ? "grid-cols-5" : "grid-cols-4"}`}>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="wishlist">Wishlist</TabsTrigger>
+            <TabsTrigger value="contacts">Contacts</TabsTrigger>
+            <TabsTrigger value="notifications">Notifications</TabsTrigger>
+            {isSeller && <TabsTrigger value="seller">Seller</TabsTrigger>}
+          </TabsList>
+
+          <TabsContent value="overview" className="mt-6 space-y-6">
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2"><Search className="h-5 w-5" /> Recent Searches</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {buyer?.recentSearches?.length ? buyer.recentSearches.slice(0, 5).map((item, index) => (
+                    <div key={`${item.query}-${index}`} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <p className="font-medium text-slate-900">{item.query || "Filtered browse"}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {item.resultCount ?? 0} matches • {new Date(item.searchedAt).toLocaleString("en-IN")}
+                      </p>
+                    </div>
+                  )) : <p className="text-sm text-muted-foreground">No searches tracked yet.</p>}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2"><Clock3 className="h-5 w-5" /> Previously Contacted Plots</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {buyer?.contactedPlots?.length ? buyer.contactedPlots.slice(0, 5).map((item: any) => (
+                    <div key={item._id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <p className="font-medium text-slate-900">{item.listing?.title || "Plot request"}</p>
+                      <p className="mt-1 text-sm text-slate-600">{item.listing?.locality}, {item.listing?.district}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {item.requestType} • {new Date(item.contactedAt).toLocaleString("en-IN")}
+                      </p>
+                    </div>
+                  )) : <p className="text-sm text-muted-foreground">No contacted plots yet.</p>}
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="wishlist" className="mt-6">
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {buyer?.wishlist?.length ? buyer.wishlist.map((item: any) => (
+                <Card key={item._id}>
+                  <CardContent className="p-5">
+                    <p className="text-lg font-semibold">{item.title}</p>
+                    <p className="mt-1 text-sm text-slate-600">{item.locality}, {item.district}</p>
+                    <p className="mt-2 font-bold text-amber-700">Rs {item.priceLakhs} L</p>
+                    <div className="mt-4 flex gap-2">
+                      <Link to={`/plot/${item._id}`}>
+                        <Button variant="outline">View</Button>
+                      </Link>
+                      <Link to={`/map?plotId=${item._id}`}>
+                        <Button className="bg-amber-400 text-slate-950 hover:bg-amber-300">Map</Button>
+                      </Link>
+                    </div>
+                  </CardContent>
+                </Card>
+              )) : <Card><CardContent className="p-8 text-sm text-muted-foreground">No wishlist plots yet.</CardContent></Card>}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="contacts" className="mt-6 space-y-4">
+            {buyer?.contacts?.length ? buyer.contacts.map((item: any) => (
+              <Card key={item._id}>
+                <CardContent className="p-5">
+                  <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                    <div>
+                      <p className="text-lg font-semibold">{item.listingId?.title || "Contact request"}</p>
+                      <p className="mt-1 text-sm text-slate-600">{item.message}</p>
+                      <p className="mt-2 text-xs uppercase tracking-wide text-slate-500">
+                        {item.requestType} • {item.status} • {new Date(item.createdAt).toLocaleString("en-IN")}
+                      </p>
+                      {item.sellerResponse && (
+                        <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                          Seller response: {item.sellerResponse}
+                        </div>
+                      )}
+                    </div>
+                    <Link to={item.listingId?._id ? `/plot/${item.listingId._id}` : "/buy"}>
+                      <Button variant="outline">Open Plot</Button>
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
+            )) : <Card><CardContent className="p-8 text-sm text-muted-foreground">No contact history yet.</CardContent></Card>}
+          </TabsContent>
+
+          <TabsContent value="notifications" className="mt-6 space-y-4">
+            {buyer?.notifications?.length ? buyer.notifications.map((item) => (
+              <Card key={item._id}>
+                <CardContent className="flex flex-col gap-3 p-5 md:flex-row md:items-center md:justify-between">
+                  <div>
+                    <p className="font-semibold">{item.title}</p>
+                    <p className="mt-1 text-sm text-slate-600">{item.message}</p>
+                    <p className="mt-2 text-xs text-slate-500">{new Date(item.createdAt).toLocaleString("en-IN")}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    {!item.isRead && (
+                      <Button variant="outline" onClick={() => void handleMarkRead(item._id)}>
+                        <CheckCircle2 className="mr-2 h-4 w-4" /> Mark Read
+                      </Button>
+                    )}
+                    {item.link && (
+                      <Button className="bg-amber-400 text-slate-950 hover:bg-amber-300" onClick={() => navigate(item.link)}>
+                        Open
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            )) : <Card><CardContent className="p-8 text-sm text-muted-foreground">No notifications yet.</CardContent></Card>}
+          </TabsContent>
+
+          {isSeller && (
+            <TabsContent value="seller" className="mt-6 space-y-6">
+              <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2"><FileText className="h-5 w-5" /> My Listed Plots</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {seller?.listings?.length ? seller.listings.map((item: any) => (
+                      <div key={item._id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                          <div>
+                            <p className="text-lg font-semibold">{item.title}</p>
+                            <p className="mt-1 text-sm text-slate-600">{item.locality}, {item.district}</p>
+                            <p className="mt-2 text-xs uppercase tracking-wide text-slate-500">
+                              Approval: {item.status} • Lifecycle: {item.lifecycleStatus || "active"} • Views: {item.views || 0} • Interests: {item.inquiries || 0}
+                            </p>
+                          </div>
+                          <div className="flex gap-2">
+                            <Link to={`/plot/${item._id}`}>
+                              <Button variant="outline">View</Button>
+                            </Link>
+                            {item.lifecycleStatus !== "sold" && (
+                              <Button className="bg-amber-400 text-slate-950 hover:bg-amber-300" onClick={() => void handleMarkSold(item._id)}>
+                                Mark Sold
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )) : <p className="text-sm text-muted-foreground">No listings yet.</p>}
+                  </CardContent>
+                </Card>
+
+                <div className="space-y-6">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2"><TrendingUp className="h-5 w-5" /> Seller Analytics</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid gap-3 sm:grid-cols-2">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <p className="text-xs uppercase tracking-wide text-slate-500">Active vs Sold</p>
+                        <p className="mt-2 text-lg font-semibold">{seller?.summary.activeListings} active / {seller?.summary.soldListings} sold</p>
+                      </div>
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <p className="text-xs uppercase tracking-wide text-slate-500">Buyer interest</p>
+                        <p className="mt-2 text-lg font-semibold">{seller?.summary.totalBuyerInterests} requests</p>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2"><MapPin className="h-5 w-5" /> Sold History</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      {seller?.soldListings?.length ? seller.soldListings.map((item: any) => (
+                        <div key={item._id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                          <p className="font-medium">{item.title}</p>
+                          <p className="mt-1 text-xs text-slate-500">Sold on {item.soldAt ? new Date(item.soldAt).toLocaleDateString("en-IN") : "recently"}</p>
+                        </div>
+                      )) : <p className="text-sm text-muted-foreground">No sold plots recorded yet.</p>}
+                    </CardContent>
+                  </Card>
+                </div>
+              </div>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2"><MessageSquare className="h-5 w-5" /> Buyer Requests</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {seller?.buyerRequests?.length ? seller.buyerRequests.map((item: any) => (
+                    <div key={item._id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                        <div className="space-y-2">
+                          <p className="text-lg font-semibold">{item.listingId?.title || "Plot request"}</p>
+                          <p className="text-sm text-slate-700">{item.message}</p>
+                          <p className="text-sm text-slate-600">
+                            Buyer: {item.buyerId?.name || item.name} • {item.email}
+                          </p>
+                          <p className="text-xs uppercase tracking-wide text-slate-500">
+                            {item.requestType} • {item.status} • {new Date(item.createdAt).toLocaleString("en-IN")}
+                          </p>
+                          {item.sellerResponse && (
+                            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                              Reply sent: {item.sellerResponse}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="w-full max-w-sm space-y-2">
+                          <Input
+                            placeholder="Reply to buyer"
+                            value={replyDrafts[item._id] || ""}
+                            onChange={(e) => setReplyDrafts((current) => ({ ...current, [item._id]: e.target.value }))}
+                          />
+                          <div className="flex gap-2">
+                            <Button className="bg-amber-400 text-slate-950 hover:bg-amber-300" onClick={() => void handleRespond(item._id)}>
+                              Send Reply
+                            </Button>
+                            {item.listingId?._id && (
+                              <Link to={`/plot/${item.listingId._id}`}>
+                                <Button variant="outline">Open Plot</Button>
+                              </Link>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )) : <p className="text-sm text-muted-foreground">No buyer requests yet.</p>}
+                </CardContent>
+              </Card>
+            </TabsContent>
+          )}
+        </Tabs>
+
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2"><Shield className="h-5 w-5" /> Profile Snapshot</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 md:grid-cols-3">
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">Name</p>
+              <p className="mt-2 font-medium">{profile?.name}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">Email</p>
+              <p className="mt-2 font-medium">{profile?.email}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">Role</p>
+              <p className="mt-2 font-medium">{profile?.roleLabel}</p>
+            </div>
+          </CardContent>
+        </Card>
+      </section>
+
+      <Footer />
+    </div>
+  );
 };
 
 export default DashboardPage;

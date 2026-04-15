@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowLeft,
   BarChart3,
   BookOpen,
   Briefcase,
@@ -51,6 +52,7 @@ const Header = () => {
   const adminUser = isAdmin();
   const ADMIN_EMAIL = "bommu2711raj@gmail.com";
   const ADMIN_PASSWORD = "bommuraj2006";
+  const showBackButton = location.pathname !== "/";
 
   useEffect(() => {
     const syncUser = () => {
@@ -71,6 +73,14 @@ const Header = () => {
     clearAuth();
     setUser(null);
     setIsMenuOpen(false);
+    navigate("/");
+  };
+
+  const handleGoBack = () => {
+    if (window.history.length > 1) {
+      navigate(-1);
+      return;
+    }
     navigate("/");
   };
 
@@ -132,6 +142,18 @@ const Header = () => {
           <div className="max-w-[1600px] mx-auto px-5 md:px-8 lg:px-12">
             <div className="relative flex h-[72px] items-center">
               <div className="flex flex-1 items-center justify-start gap-3 shrink-0">
+                {showBackButton && (
+                  <motion.button
+                    type="button"
+                    onClick={handleGoBack}
+                    whileTap={{ scale: 0.96 }}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-sm transition-all duration-300 hover:bg-white/20 hover:border-white/35"
+                    aria-label="Go back"
+                    title="Go back"
+                  >
+                    <ArrowLeft className="h-5 w-5" />
+                  </motion.button>
+                )}
                 <div className="hidden min-w-[130px] sm:block">
                   {/* <Select value={locationValue} onValueChange={setLocationValue}>
                     <SelectTrigger className="h-9 bg-white/5 border-white/20 text-white">

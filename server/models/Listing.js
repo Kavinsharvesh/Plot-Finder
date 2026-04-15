@@ -198,10 +198,17 @@ const listingSchema = new mongoose.Schema({
         enum: ['pending', 'approved', 'rejected'],
         default: 'pending',
     },
+    lifecycleStatus: {
+        type: String,
+        enum: ['active', 'sold'],
+        default: 'active',
+    },
+    soldAt: {
+        type: Date,
+    },
     isDeleted: {
         type: Boolean,
         default: false,
-        index: true,
     },
     deletedAt: {
         type: Date,
@@ -262,6 +269,7 @@ listingSchema.index({ plotType: 1 });
 listingSchema.index({ userId: 1 });
 listingSchema.index({ isDeleted: 1 });
 listingSchema.index({ status: 1, isDeleted: 1 });
+listingSchema.index({ userId: 1, lifecycleStatus: 1, isDeleted: 1 });
 listingSchema.index({ priceLakhs: 1 });
 listingSchema.index({ sizeSqft: 1 });
 listingSchema.index({ createdAt: -1 });

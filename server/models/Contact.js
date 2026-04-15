@@ -1,6 +1,21 @@
 const mongoose = require('mongoose');
 
 const contactSchema = new mongoose.Schema({
+    buyerId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+    },
+    sellerId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+    },
+    listingId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Listing',
+        default: null,
+    },
     name: {
         type: String,
         required: [true, 'Name is required'],
@@ -22,7 +37,7 @@ const contactSchema = new mongoose.Schema({
     },
     requestType: {
         type: String,
-        enum: ['general', 'callback', 'visit'],
+        enum: ['general', 'callback', 'visit', 'call', 'message'],
         default: 'general',
     },
     preferredDate: {
@@ -38,14 +53,25 @@ const contactSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['new', 'read', 'responded'],
+        enum: ['new', 'read', 'responded', 'closed'],
         default: 'new',
+    },
+    sellerResponse: {
+        type: String,
+        trim: true,
+        default: '',
+    },
+    respondedAt: {
+        type: Date,
     },
 }, {
     timestamps: true,
 });
 
 // Indexes
+contactSchema.index({ buyerId: 1, createdAt: -1 });
+contactSchema.index({ sellerId: 1, createdAt: -1 });
+contactSchema.index({ listingId: 1, createdAt: -1 });
 contactSchema.index({ status: 1 });
 contactSchema.index({ createdAt: -1 });
 contactSchema.index({ plotId: 1 });

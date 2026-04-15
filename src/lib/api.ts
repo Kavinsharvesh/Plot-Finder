@@ -15,6 +15,50 @@ export interface StoredUser {
     profileImage?: string;
 }
 
+export interface UserSpaceData {
+    profile: StoredUser & { createdAt?: string; roleLabel?: string };
+    buyer: {
+        wishlist: any[];
+        contactedPlots: any[];
+        recentSearches: Array<{
+            _id?: string;
+            query: string;
+            filters?: Record<string, unknown>;
+            resultCount?: number;
+            searchedAt: string;
+        }>;
+        contacts: any[];
+        notifications: Array<{
+            _id: string;
+            title: string;
+            message: string;
+            type: string;
+            link?: string;
+            isRead: boolean;
+            createdAt: string;
+        }>;
+        summary: {
+            totalSavedPlots: number;
+            totalContactedPlots: number;
+            totalSentRequests: number;
+            unreadNotifications: number;
+        };
+    };
+    seller: {
+        listings: any[];
+        activeListings: any[];
+        soldListings: any[];
+        buyerRequests: any[];
+        summary: {
+            totalListings: number;
+            activeListings: number;
+            soldListings: number;
+            totalViews: number;
+            totalBuyerInterests: number;
+        };
+    };
+}
+
 const parseJsonResponse = async (res: Response) => {
     const text = await res.text();
     if (!text) return null;
@@ -226,6 +270,38 @@ export const fetchProfile = async () => {
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch profile');
     return json.user || json;
+};
+
+export const fetchUserSpace = async (): Promise<UserSpaceData> => {
+    const res = await fetch(`${API_BASE}/user/space`, { headers: authHeaders() });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch user space');
+    return json;
+};
+
+export const trackRecentSearch = async (data: {
+    query?: string;
+    filters?: Record<string, unknown>;
+    resultCount?: number;
+}) => {
+    const res = await fetch(`${API_BASE}/user/recent-searches`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify(data),
+    });
+    const json = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(json?.message || 'Failed to track recent search');
+    return json;
+};
+
+export const markNotificationRead = async (notificationId: string) => {
+    const res = await fetch(`${API_BASE}/user/notifications/${notificationId}/read`, {
+        method: 'PUT',
+        headers: authHeaders(),
+    });
+    const json = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(json?.message || 'Failed to update notification');
+    return json;
 };
 
 export const updateProfile = async (data: { name?: string; email?: string; phone?: string; avatar?: string; profileImage?: string }) => {
@@ -852,14 +928,26 @@ export const submitContact = async (data: {
     preferredDate?: string;
     preferredTime?: string;
     plotId?: string;
+    requestType?: 'callback' | 'visit' | 'call' | 'message';
 }) => {
     const res = await fetch(`${API_BASE}/contact`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         body: JSON.stringify(data),
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to submit inquiry');
+    return json;
+};
+
+export const respondToContact = async (id: string, data: { responseMessage: string; status?: 'read' | 'responded' | 'closed' }) => {
+    const res = await fetch(`${API_BASE}/contact/${id}/respond`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to respond to inquiry');
     return json;
 };
 
@@ -980,6 +1068,16 @@ export const deleteMyListing = async (id: string) => {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to delete listing');
+    return json;
+};
+
+export const markMyListingSold = async (id: string) => {
+    const res = await fetch(`${API_BASE}/listings/${id}/mark-sold`, {
+        method: 'PUT',
+        headers: authHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to mark listing as sold');
     return json;
 };
 

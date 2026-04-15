@@ -1,6 +1,8 @@
 const express = require('express');
 const fs = require('fs');
 const User = require('../models/User');
+const Listing = require('../models/Listing');
+const Contact = require('../models/Contact');
 const { protect } = require('../middleware/auth');
 const uploadProfile = require('../middleware/uploadProfile');
 const { normalizeEmail, isValidEmail } = require('../utils/email');
@@ -19,6 +21,12 @@ const toProfileResponse = (user) => ({
     profileImage: user.profileImage || user.avatar || '',
     createdAt: user.createdAt,
 });
+
+const mapRoleLabel = (role) => {
+    if (role === 'seller') return 'Seller';
+    if (role === 'admin') return 'Admin';
+    return 'Buyer';
+};
 
 router.get('/me', protect, async (req, res) => {
     try {
@@ -127,7 +135,130 @@ router.post('/upload-profile', protect, (req, res) => {
     });
 });
 
-// GET /api/user/check-seller-eligibility — check if user is approved as seller
+router.post('/recent-searches', protect, async (req, res) => {
+    try {
+        const { query = '', filters = {}, resultCount = 0 } = req.body;
+        const user = await User.findById(req.user._id);
+
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        const trimmedQuery = String(query || '').trim();
+        if (!trimmedQuery && (!filters || Object.keys(filters).length === 0)) {
+            return res.status(400).json({ message: 'Search query or filters are required' });
+        }
+
+        user.recentSearches.unshift({
+            query: trimmedQuery,
+            filters,
+            resultCount: Number(resultCount) || 0,
+            searchedAt: new Date(),
+        });
+        user.recentSearches = user.recentSearches.slice(0, 10);
+        await user.save();
+
+        res.status(201).json({ success: true });
+    } catch (error) {
+        console.error('Track recent search error:', error);
+        res.status(500).json({ message: 'Server error tracking search' });
+    }
+});
+
+router.get('/space', protect, async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id)
+            .select('-password')
+            .populate({
+                path: 'favorites',
+                populate: { path: 'userId', select: 'name email phone' },
+            })
+            .populate({
+                path: 'contactedPlots.listing',
+                populate: { path: 'userId', select: 'name email phone' },
+            })
+            .populate('contactedPlots.contact');
+
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        const [myListings, buyerContacts, sellerContacts] = await Promise.all([
+            Listing.find({ userId: user._id, isDeleted: { $ne: true } })
+                .sort({ createdAt: -1 })
+                .lean(),
+            Contact.find({ buyerId: user._id })
+                .populate('listingId', 'title locality district priceLakhs imageUrl images status lifecycleStatus')
+                .sort({ createdAt: -1 })
+                .lean(),
+            Contact.find({ sellerId: user._id })
+                .populate('listingId', 'title locality district priceLakhs imageUrl images status lifecycleStatus')
+                .populate('buyerId', 'name email phone')
+                .sort({ createdAt: -1 })
+                .lean(),
+        ]);
+
+        const activeListings = myListings.filter((item) => item.lifecycleStatus !== 'sold');
+        const soldListings = myListings.filter((item) => item.lifecycleStatus === 'sold');
+
+        res.json({
+            profile: {
+                ...toProfileResponse(user),
+                roleLabel: mapRoleLabel(user.role),
+            },
+            buyer: {
+                wishlist: user.favorites || [],
+                contactedPlots: (user.contactedPlots || []).slice().sort((a, b) => new Date(b.contactedAt) - new Date(a.contactedAt)),
+                recentSearches: (user.recentSearches || []).slice().sort((a, b) => new Date(b.searchedAt) - new Date(a.searchedAt)),
+                contacts: buyerContacts,
+                notifications: (user.notifications || []).slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
+                summary: {
+                    totalSavedPlots: user.favorites?.length || 0,
+                    totalContactedPlots: user.contactedPlots?.length || 0,
+                    totalSentRequests: buyerContacts.length,
+                    unreadNotifications: (user.notifications || []).filter((item) => !item.isRead).length,
+                },
+            },
+            seller: {
+                listings: myListings,
+                activeListings,
+                soldListings,
+                buyerRequests: sellerContacts,
+                summary: {
+                    totalListings: myListings.length,
+                    activeListings: activeListings.length,
+                    soldListings: soldListings.length,
+                    totalViews: myListings.reduce((sum, item) => sum + (item.views || 0), 0),
+                    totalBuyerInterests: sellerContacts.length,
+                },
+            },
+        });
+    } catch (error) {
+        console.error('Get user space error:', error);
+        res.status(500).json({ message: 'Server error fetching user space' });
+    }
+});
+
+router.put('/notifications/:notificationId/read', protect, async (req, res) => {
+    try {
+        const user = await User.findOneAndUpdate(
+            { _id: req.user._id, 'notifications._id': req.params.notificationId },
+            { $set: { 'notifications.$.isRead': true } },
+            { new: true }
+        );
+
+        if (!user) {
+            return res.status(404).json({ message: 'Notification not found' });
+        }
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Mark notification read error:', error);
+        res.status(500).json({ message: 'Server error updating notification' });
+    }
+});
+
+// GET /api/user/check-seller-eligibility - check if user is approved as seller
 router.post('/check-seller-eligibility', async (req, res) => {
     try {
         const email = normalizeEmail(req.body.email);
@@ -136,36 +267,35 @@ router.post('/check-seller-eligibility', async (req, res) => {
         if (!email || !phone) {
             return res.status(400).json({
                 success: false,
-                message: 'Email and phone are required'
+                message: 'Email and phone are required',
             });
         }
 
-        // Check if user with this email/phone exists and is a seller
         if (!isValidEmail(email)) {
             return res.status(400).json({
                 success: false,
-                message: 'Enter a valid email address'
+                message: 'Enter a valid email address',
             });
         }
         if (!isValidPhone(phone)) {
             return res.status(400).json({
                 success: false,
-                message: 'Enter a valid 10-digit phone number'
+                message: 'Enter a valid 10-digit phone number',
             });
         }
 
         const user = await User.findOne({
             $or: [
                 { email },
-                { phone }
-            ]
+                { phone },
+            ],
         }).select('email phone role isActive');
 
         if (!user) {
             return res.json({
                 eligible: false,
                 status: 'not_found',
-                message: 'No seller account found for this email/phone'
+                message: 'No seller account found for this email/phone',
             });
         }
 
@@ -173,7 +303,7 @@ router.post('/check-seller-eligibility', async (req, res) => {
             return res.json({
                 eligible: false,
                 status: 'not_seller',
-                message: 'User is not registered as a seller'
+                message: 'User is not registered as a seller',
             });
         }
 
@@ -181,20 +311,20 @@ router.post('/check-seller-eligibility', async (req, res) => {
             return res.json({
                 eligible: false,
                 status: 'inactive',
-                reviewNote: user.removalReason || 'Account has been deactivated'
+                reviewNote: user.removalReason || 'Account has been deactivated',
             });
         }
 
         return res.json({
             eligible: true,
             status: 'approved',
-            message: 'Seller is approved'
+            message: 'Seller is approved',
         });
     } catch (error) {
         console.error('Check seller eligibility error:', error);
         res.status(500).json({
             success: false,
-            message: 'Server error checking seller eligibility'
+            message: 'Server error checking seller eligibility',
         });
     }
 });

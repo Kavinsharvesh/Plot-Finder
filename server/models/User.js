@@ -58,6 +58,77 @@ const userSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Listing',
     }],
+    recentSearches: [{
+        query: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+        filters: {
+            type: mongoose.Schema.Types.Mixed,
+            default: {},
+        },
+        resultCount: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+        searchedAt: {
+            type: Date,
+            default: Date.now,
+        },
+    }],
+    contactedPlots: [{
+        listing: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Listing',
+            required: true,
+        },
+        contact: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Contact',
+            default: null,
+        },
+        requestType: {
+            type: String,
+            enum: ['callback', 'visit', 'call', 'message'],
+            default: 'message',
+        },
+        contactedAt: {
+            type: Date,
+            default: Date.now,
+        },
+    }],
+    notifications: [{
+        title: {
+            type: String,
+            required: true,
+            trim: true,
+        },
+        message: {
+            type: String,
+            required: true,
+            trim: true,
+        },
+        type: {
+            type: String,
+            enum: ['contact', 'listing', 'system', 'wishlist'],
+            default: 'system',
+        },
+        link: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+        isRead: {
+            type: Boolean,
+            default: false,
+        },
+        createdAt: {
+            type: Date,
+            default: Date.now,
+        },
+    }],
     resetPasswordToken: String,
     resetPasswordExpiry: Date,
     lastLoginAt: Date,

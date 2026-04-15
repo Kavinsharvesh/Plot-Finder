@@ -32,6 +32,8 @@ import {
   fetchListingById,
   fetchListingProximity,
   isAuthenticated,
+  getStoredUser,
+  submitContact,
   toggleFavorite,
   type ListingProximityResponse,
   type ProximityPlace,
@@ -63,6 +65,7 @@ interface ListingDetail {
   description?: string;
   sellerName: string;
   sellerPhone: string;
+  sellerEmail?: string;
   source?: "listing" | "legacy";
 }
 
@@ -375,6 +378,7 @@ const PlotDetailsPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const loggedIn = isAuthenticated();
+  const storedUser = getStoredUser();
   const routeState = (location.state as RecommendationPlotRouteState | null) || null;
   const recommendedPlot = routeState?.plotData || null;
 
@@ -389,6 +393,7 @@ const PlotDetailsPage = () => {
   const [proximityPages, setProximityPages] = useState<Record<string, number>>({});
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [showSellerDetails, setShowSellerDetails] = useState(false);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const popupRef = useRef<mapboxgl.Popup | null>(null);
   const plotHoverPopupRef = useRef<mapboxgl.Popup | null>(null);
@@ -449,6 +454,10 @@ const PlotDetailsPage = () => {
       }
     };
     void load();
+  }, [plotId]);
+
+  useEffect(() => {
+    setShowSellerDetails(false);
   }, [plotId]);
 
   useEffect(() => {
@@ -788,13 +797,45 @@ const PlotDetailsPage = () => {
     };
   }, []);
 
-  const handleContact = () => {
+  const handleViewSellerDetails = () => {
     if (!listing) return;
-    if (!listing.sellerPhone) return;
     if (!loggedIn) {
       const redirect = encodeURIComponent(`/plot/${listing._id}`);
       navigate(`/login?redirect=${redirect}&intent=plot-view`);
       return;
+    }
+    if (!listing.sellerPhone && !listing.sellerEmail) {
+      toast.error("Seller contact details are not available for this plot yet.");
+      return;
+    }
+    setShowSellerDetails(true);
+  };
+
+  const handleContact = async () => {
+    if (!listing) return;
+    if (!listing.sellerPhone) {
+      toast.error("Seller phone number is not available for this plot.");
+      return;
+    }
+    if (!loggedIn) {
+      const redirect = encodeURIComponent(`/plot/${listing._id}`);
+      navigate(`/login?redirect=${redirect}&intent=plot-view`);
+      return;
+    }
+
+    try {
+      if (storedUser?.email) {
+        await submitContact({
+          name: storedUser.name || "Buyer",
+          email: storedUser.email,
+          phone: storedUser.phone || "",
+          message: `Please share seller details for ${listing.title}.`,
+          plotId: listing._id,
+          requestType: "call",
+        });
+      }
+    } catch (error) {
+      console.error("Failed to record contact request", error);
     }
     window.location.href = `tel:${listing.sellerPhone}`;
   };
@@ -1276,13 +1317,45 @@ const PlotDetailsPage = () => {
                   <Scale className="mr-2 h-4 w-4" />
                   {isInCompare ? "Remove from Compare" : "Add to Compare"}
                 </Button>
-                <Button variant="outline" className="h-12 rounded-2xl border-[#d9cfbf]" onClick={handleContact}>
+                <Button variant="outline" className="h-12 rounded-2xl border-[#d9cfbf]" onClick={handleViewSellerDetails}>
                   View Number
                 </Button>
                 <Button className="h-12 rounded-2xl bg-amber-400 text-slate-950 hover:bg-amber-300" onClick={handleContact}>
                   <Phone className="mr-2 h-4 w-4" /> Call Seller
                 </Button>
               </div>
+
+              {showSellerDetails && (
+                <div className="mt-4 rounded-[24px] border border-[#eadfcd] bg-[#fbf6ee] p-5">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">Seller Details</p>
+                  <div className="mt-4 space-y-3 text-sm text-slate-700">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-slate-500">Owner name</span>
+                      <span className="font-semibold text-slate-900">{listing.sellerName || "Not available"}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-slate-500">Phone</span>
+                      <span className="font-semibold text-slate-900">{listing.sellerPhone || "Not available"}</span>
+                    </div>
+                    {listing.sellerEmail && (
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-slate-500">Email</span>
+                        <span className="break-all font-semibold text-slate-900">{listing.sellerEmail}</span>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      <Button className="bg-amber-400 text-slate-950 hover:bg-amber-300" onClick={handleContact}>
+                        <Phone className="mr-2 h-4 w-4" /> Contact Seller
+                      </Button>
+                      {listing.sellerEmail && (
+                        <Button variant="outline" className="border-[#d9cfbf]" asChild>
+                          <a href={`mailto:${listing.sellerEmail}`}>Send Email</a>
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {!loggedIn && (
                 <p className="mt-3 text-xs text-slate-500">

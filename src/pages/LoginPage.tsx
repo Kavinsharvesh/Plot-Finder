@@ -41,6 +41,14 @@ const LoginPage = () => {
     setLoginData((prev) => ({ ...prev, email: prefillEmail }));
   }, [prefillEmail]);
 
+  const handleBack = () => {
+    if (window.history.length > 1) {
+      navigate(-1);
+      return;
+    }
+    navigate("/");
+  };
+
   const updateSignupField = (field: keyof typeof signupData, value: string) => {
     const nextValue = field === "phone" ? normalizePhone(value) : value;
     setSignupData((prev) => ({ ...prev, [field]: nextValue }));
@@ -175,12 +183,16 @@ const LoginPage = () => {
           animate={{ opacity: 1, y: 0 }}
           className="w-full max-w-md"
         >
-          <Card className="shadow-2xl border-0">
+            <Card className="shadow-2xl border-0">
             <CardHeader className="text-center pb-2">
-              <Link to="/" className="inline-flex items-center gap-2 text-muted-foreground hover:text-accent transition-colors mb-4">
+              <button
+                type="button"
+                onClick={handleBack}
+                className="inline-flex items-center gap-2 text-muted-foreground hover:text-accent transition-colors mb-4"
+              >
                 <ArrowLeft className="w-4 h-4" />
-                Back to Home
-              </Link>
+                Back
+              </button>
               <CardTitle className="text-2xl">
                 {adminApprovalFlow ? "Admin Approval Login" : sellerLoginFlow ? "Seller Login" : "Welcome to PlotsFinder"}
               </CardTitle>

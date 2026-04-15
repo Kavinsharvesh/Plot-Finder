@@ -531,6 +531,9 @@ router.get('/:id', async (req, res) => {
             return res.status(404).json({ message: 'Listing not found' });
         }
 
+        await Listing.findByIdAndUpdate(listing._id, { $inc: { views: 1 } });
+        listing.views = (listing.views || 0) + 1;
+
         res.json(normalizeListingApprovalType(listing));
     } catch (error) {
         console.error('Fetch listing error:', error);
@@ -538,6 +541,33 @@ router.get('/:id', async (req, res) => {
             return res.status(400).json({ message: 'Invalid listing ID' });
         }
         res.status(500).json({ message: 'Server error fetching listing' });
+    }
+});
+
+// PUT /api/listings/:id/mark-sold - mark a listing as sold (owner/admin)
+router.put('/:id/mark-sold', protect, async (req, res) => {
+    try {
+        const listing = await Listing.findById(req.params.id);
+
+        if (!listing) {
+            return res.status(404).json({ message: 'Listing not found' });
+        }
+
+        if (listing.userId?.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+            return res.status(403).json({ message: 'Not authorized to update this listing' });
+        }
+
+        listing.lifecycleStatus = 'sold';
+        listing.soldAt = new Date();
+        await listing.save();
+
+        res.json({ message: 'Listing marked as sold', listing: normalizeListingApprovalType(listing) });
+    } catch (error) {
+        console.error('Mark listing sold error:', error);
+        if (error.name === 'CastError') {
+            return res.status(400).json({ message: 'Invalid listing ID' });
+        }
+        res.status(500).json({ message: 'Server error updating listing' });
     }
 });
 

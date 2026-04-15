@@ -35,6 +35,7 @@ import {
   getStoredUser,
   isAuthenticated,
   submitContact,
+  trackRecentSearch,
   toggleFavorite,
   type LegacyPlotLocation,
 } from "@/lib/api";
@@ -477,6 +478,25 @@ const BuyPage = () => {
     if (selectedPossession.length > 0) next.set("possession", selectedPossession.join(","));
     if (sortBy !== "latest") next.set("sort", sortBy);
     setSearchParams(next);
+
+    if (loggedIn) {
+      void trackRecentSearch({
+        query: query.trim(),
+        filters: {
+          district,
+          plotType,
+          minPrice,
+          maxPrice,
+          minArea,
+          maxArea,
+          selectedLocalities,
+          selectedApprovals,
+          selectedPossession,
+          sortBy,
+        },
+        resultCount: results.length,
+      }).catch(() => undefined);
+    }
   };
 
   const gateForContact = (phone: string) => {
@@ -529,6 +549,10 @@ const BuyPage = () => {
   };
 
   const openContact = (listing: BuyerListing, type: "callback" | "visit") => {
+    if (!loggedIn) {
+      navigate("/login?redirect=%2Fbuy&intent=plot-contact");
+      return;
+    }
     setActiveContactId(listing._id);
     setContactType(type);
     setContactDraft({
@@ -564,6 +588,7 @@ const BuyPage = () => {
         preferredDate: contactDraft.preferredDate,
         preferredTime: contactDraft.preferredTime,
         plotId: activeContactId,
+        requestType: contactType,
       });
       toast.success(contactType === "visit" ? "Visit request submitted" : "Callback request submitted");
       setActiveContactId(null);
